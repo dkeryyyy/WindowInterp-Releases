@@ -11,7 +11,7 @@
 ### 下载与源码
 
 - **下载最新成品（v2.0，解压即 `FrameGlide.app`）**：[WindowInterp-Releases Releases](https://github.com/lrylnx/WindowInterp-Releases/releases/latest)
-- **完整源代码与构建说明**：[WindowInterp-Source](https://github.com/lrylnx/WindowInterp-Source)
+- **完整源代码与构建说明**：v2.0 完整源码包可直接下载上方 Releases 中的 `FrameGlide-Source-2.0.zip`；源码仓库 [WindowInterp-Source](https://github.com/lrylnx/WindowInterp-Source)（当前设为私有，仅所有者可见）
 - [发布记录](https://github.com/lrylnx/WindowInterp-Releases/releases) · [问题反馈](https://github.com/lrylnx/WindowInterp-Releases/issues) · [其他语言简介](docs/languages.md)（多语言简介整理自早期版本）
 
 > 2.0 延续 1.7.24 的 FXFG 光流插帧引擎与调度实现，**不改变光流、排程与采集链路的性能参数**；本次升级集中在全新 UI、悬浮一键插帧、图标与日常操作体验。
@@ -206,4 +206,4 @@
 - **Full settings & hotkeys**: General toggles for startup behavior, menu-bar FPS, HUD stats, and hover pill; fully customizable global shortcuts (`Control+Option+F/S/P/M/H/Q` by default) with conflict detection and one-click reset.
 - **Local video player & monitor**: Built-in interpolated video player with seeking, fullscreen, repeat, folder playback, brightness boost and SRT/VTT external subtitles; dedicated pipeline Monitor window with curves, event logs and JSON export.
 
-Source code and build instructions: [github.com/lrylnx/WindowInterp-Source](https://github.com/lrylnx/WindowInterp-Source).
+Full source code is bundled in `FrameGlide-Source-2.0.zip` on the Releases page. The [WindowInterp-Source](https://github.com/lrylnx/WindowInterp-Source) repository is currently private (owner-only).
