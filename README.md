@@ -1,45 +1,209 @@
-# WindowInterp for macOS · 窗口插帧助手
+# FrameGlide 帧流 2.0 for macOS
 
-**Frame interpolation for macOS windows and local videos.** WindowInterp generates intermediate frames to make motion smoother on Apple Silicon Macs. Version 1.7.15 uses FXFG optical flow and Metal for window capture, low-latency games, capture previews and local video playback.
+<img src="assets/icon-2.0.png" width="112" alt="FrameGlide icon" align="left" />
 
-**macOS 窗口插帧与本地视频补帧。** 选中窗口即可开启插帧，覆盖层允许鼠标和键盘继续操作源应用。内置播放器可直接处理本地视频的解码帧。
+**FrameGlide（帧流，原名 WindowInterp）**是一款面向 Apple Silicon Mac 的实时窗口与游戏插帧工具：在游戏窗口、应用窗口、采集卡预览和本地视频之间生成过渡帧，让画面更流畅，而鼠标和键盘仍然可以直接操作原应用。2.0 完成了从「视频补帧播放器」到「全场景窗口插帧工具」的全新品牌与界面重塑。
 
-[Download the latest release · 下载最新版](https://github.com/lrylnx/WindowInterp-Releases/releases/latest)
+**Requirements:** Apple Silicon · macOS 15+ · 简体中文 / English 界面（跟随系统语言） · 浅色与深色外观
 
-简体中文 · English · [日本語](docs/languages.md#日本語) · [한국어](docs/languages.md#한국어) · [Español](docs/languages.md#español) · [Français](docs/languages.md#français) · [Deutsch](docs/languages.md#deutsch) · [Português](docs/languages.md#português) · [Русский](docs/languages.md#русский) · [Italiano](docs/languages.md#italiano)
+<br clear="left" />
 
-![WindowInterp FXFG 1.7.15 game controls with sample windows](assets/fxfg-game-en.png)
+### 下载与源码
 
-## Features
+- **下载最新成品（v2.0，解压即 `FrameGlide.app`）**：[WindowInterp-Releases Releases](https://github.com/lrylnx/WindowInterp-Releases/releases/latest)
+- **完整源代码与构建说明**：[WindowInterp-Source](https://github.com/lrylnx/WindowInterp-Source)
+- [发布记录](https://github.com/lrylnx/WindowInterp-Releases/releases) · [问题反馈](https://github.com/lrylnx/WindowInterp-Releases/issues) · [其他语言简介](docs/languages.md)（多语言简介整理自早期版本）
 
-- **Window frame interpolation.** Select a window and click **Start**. A click-through overlay follows the source while it moves or resizes.
-- **Local video frame interpolation.** Open a file in the controller. The player includes seeking, full screen, single-file repeat, folder playback and an optional brightness boost.
-- **Refresh synchronization and cadence detection.** WindowInterp estimates source cadence from changes in the captured picture and schedules frames against the display refresh. Seeking and variable-frame-rate playback use media timestamps in the local player.
-- **Quality and performance controls.** Games and capture previews offer detail settings from 720p to 1440p. Try 900p HD with Performance flow. Choose Synced for steadier pacing or Fast for lower latency with possible tearing. Video and manual modes offer native processing or a 960p limit. The optional HUD reports real presentation FPS, frame gaps, dropped frames and GPU work.
-- **English and Simplified Chinese interface.** The app follows the language macOS selects for it. This release translates the main controls and player. Some diagnostics and less-used messages are still in Chinese.
+> 2.0 延续 1.7.24 的 FXFG 光流插帧引擎与调度实现，**不改变光流、排程与采集链路的性能参数**；本次升级集中在全新 UI、悬浮一键插帧、图标与日常操作体验。
 
-![WindowInterp playing an animated demo in its local video player](assets/video-player.webp)
+---
 
-## Install and use
+## 一、全新品牌与图标
 
-1. Download and unzip the release. Move the app to **Applications**.
-2. Open the app. The release is locally signed. The release has not been notarized by Apple.
-3. Grant **Screen Recording** permission when macOS requests it for window capture.
-4. Select a window and click **Start**, or click **Open Video** for a local file.
+- **新名字与新图标**：中文名「**帧流**」，英文 **FrameGlide**；图标从早期的「播放器三角 + 固定 ×12 角标」换成全新的「**宝石蓝叠窗**」——三扇磨砂玻璃窗口由远及近递进，直接表达窗口与画面帧的流转，不再把倍率写死在图标上。
+- **全尺寸重制**：主程序与内置视频播放器（帧流播放器）统一使用新图标，按 macOS 标准 `824×824`（1024 画布四边留白 100px）网格与连续曲率圆角裁切，内置 16px–1024px 全尺寸图层。
+- **清爽的主界面配色**：左栏选中项改为浅蓝渐变圆角卡片与左侧指示条，浅色外观下选中文字固定深墨蓝墨色（窗口获焦不会被系统刷成纯白字），深色外观自动切换高对比亮字。
 
-Requires **Apple Silicon and macOS 15 or later**. Playback smoothness depends on the source cadence, display, resolution and GPU load. Protected video may be unavailable for capture. Quit older versions before opening 1.7.15. Use Control + Option + P to pause or resume and Control + Option + S to start or stop. Moving a window across displays can briefly interrupt presentation.
+---
 
-## 功能
+## 二、悬浮一键插帧（2.0 新功能）
 
-- **窗口插帧**支持目标窗口跟随，可在移动或调整大小时跟随源窗口。
-- **本地视频直连**支持进度跳转、全屏、单片循环和同目录连播。
-- **显示刷新同步**会估算源节奏并根据显示时点调度。1.7.15 使用 FXFG 光流内核，支持按屏幕时序播放和手动 2× 至 6× 倍率。
-- **性能统计**可查看实际呈现帧率、长帧、丢帧和 GPU 开销。视频和手动模式支持原始分辨率或限制到 960p。
-- **游戏与采集卡预览**可单独设置 720p 至 1440p 的画面清晰度。建议从性能档和 900p 高清开始。同步优先保持帧间隔均匀，极速可降低延迟，但可能出现撕裂。使用 ⌃⌥P 暂停或继续，⌃⌥S 开始或停止。
-- **界面语言**跟随 macOS 的应用语言。主要界面支持简体中文和英文，部分诊断仍为中文。
+鼠标移到**当前前台焦点窗口**上，窗口右上角内侧会自动浮出一颗蓝色「⚡插帧」小胶囊；点一下就直接给这个窗口开插帧，**不会切换前台焦点，也不用先切回主界面**。
 
-需 Apple Silicon 和 macOS 15 或更新版本。下载并解压后将 App 放进「应用程序」。使用窗口插帧时，按系统提示授予屏幕录制权限。成品为本地签名，尚未完成 Apple 公证。
+<img src="assets/2.0-hover-pill.png" width="880" alt="悬浮一键插帧胶囊实机效果" />
 
-[查看简体中文界面截图](assets/fxfg-game-zh.png)
+- **点击直达插帧**：胶囊属于非激活浮动面板且支持首击响应，点它时焦点仍留在你的游戏或应用窗口里，不抢键盘鼠标输入。
+- **跟手又不打扰的显隐规则**：
+  - 鼠标停在胶囊上不会自动收起，可以放心移过去点击；
+  - 鼠标按下瞬间立即隐藏，避免挡操作；
+  - 移开窗口后保留 **2.5 秒宽限期**，刚移出去再想点回来也来得及；
+  - 只响应光标下方**最上层的普通应用窗口**（被其他窗口挡住的部分不会误弹），窗口太小（小于 320×240）、菜单栏区域和系统组件不触发；
+  - 一旦插帧正在启动或运行，胶囊自动隐藏。
+- **开关位置**：「设置 → 通用 → 画面悬浮信息 → 鼠标移到前台窗口时显示『一键插帧』悬浮按钮」，**默认开启**。
+- **键盘替代方式**：不切窗口直接按 `Control+Option+F`，同样对当前前台窗口开始插帧，全屏游戏中也可用。
 
-[发布记录](https://github.com/lrylnx/WindowInterp-Releases/releases) · [问题反馈](https://github.com/lrylnx/WindowInterp-Releases/issues)
+---
+
+## 三、全新双栏主界面全解
+
+<img src="assets/2.0-main-light.png" width="880" alt="FrameGlide 2.0 浅色主界面" />
+
+### 左栏：窗口列表与筛选
+
+- **按应用浏览窗口**：每行显示应用高清图标、窗口/应用名与副标题（窗口标题、分辨率或全屏标识）。列表图标不再复用模糊的小尺寸缩略图，而是直读 `.icns` **高清母版图层**重采样成单图层精确像素图（30pt 图标 + 36pt 底衬），彻底解决部分应用图标（如千牛、WorkBuddy）发虚、毛边或视觉大小不一的问题。
+- **搜索框**：按应用或窗口文字快速过滤。
+- **三个等距筛选开关**：「只看收藏」「已隐藏」「其他空间」三等分均匀排布；「只看收藏」与「已隐藏」互斥，避免空列表困惑；右侧提示收藏的优先排在前面。
+- **底部操作**：「打开本地视频…」直接打开内置播放器；底部左侧实时显示窗口数量与「双击开始，右键收藏/隐藏」提示，点击右侧刷新图标重新枚举窗口。
+
+### 右栏：目标详情、场景与偏好
+
+- **顶部状态与入口**：左侧状态胶囊显示「待开始 / 插帧中 / 已暂停」等状态；右上角「监测」打开管线监视窗口，「设置」打开设置中心；窗口标题旁是「收藏」开关按钮。
+- **使用场景**（四种模式）：
+
+  | 使用场景 | 节奏与倍率 | 适合对象 | 详细设置里的专属项 |
+  | --- | --- | --- | --- |
+  | **视频 · 按屏幕时序** | 自动匹配片源节奏与显示刷新时序 | 在线视频、本地视频、普通应用 | 工作分辨率（原始分辨率 / 限制到 960p）、插帧倍率 |
+  | **手动倍率** | 指定 `2×`–`6×` 固定倍率 | 想手动锁定倍率的固定帧率内容 | 工作分辨率、插帧倍率（2×–6×） |
+  | **游戏 · 低延迟** | 自动分配倍率，低延迟优先 | 游戏窗口、全屏游戏、游戏预览 | 呈现方式（同步 / 极速）、画面清晰度 |
+  | **采集卡 · 预览** | 自动分配倍率 | 采集卡 / 投屏预览窗口（请选择已有预览窗口） | 呈现方式（同步 / 极速）、画面清晰度 |
+
+- **每个应用独立记忆**：勾选「单独记忆此应用」后，该应用会独立保存自己的使用场景、倍率、清晰度、光流画质和呈现方式；CrossOver / Whisky 等 Wine 容器按具体游戏程序区分配置。取消勾选则回到共享设置（再次勾选可找回原独立配置），点「重置」将该应用恢复默认参数。
+- **「你更在意什么？」三档偏好**：
+  - **更跟手**：更低延迟优先，适合游戏与跟手操作；
+  - **更平稳**：优先帧间隔均匀稳定，减少忽快忽慢与长短帧交替（示例默认档）；
+  - **更清晰**：优先保留细节与色彩精度，适合剧情视频和画质优先场景。
+  - 三档一键切换预设组合；手动微调详细设置后界面会提示当前为「自定义参数组合」。
+- **「详细设置」折叠面板**（点击展开或收起，收起时右侧摘要实时显示当前组合，例如「自动 · 原始 · 标准」）：
+  - **光流画质**：标准（全分辨率光流）、平衡（全分辨率压缩亮度层）、性能（半分辨率光流）三档；
+  - **呈现方式**（游戏/采集卡模式）：**同步 · 默认**（优先帧间隔均匀）与 **极速 · 可能撕裂**（关闭垂直同步换更低延迟，可能出现撕裂与抖动）；
+  - **画面清晰度**（游戏/采集卡模式）：`720p · 经典`、`720p · 清晰`、`900p · 高清`（游戏默认档）、`1080p · 精细`、`1440p · 高负载`，上限随窗口比例调整；
+  - **工作分辨率 / 插帧倍率**（视频/手动模式）：限制插帧处理分辨率到原始或 960p（画面仍填满原窗口），或设定 2×–6× 倍率。
+- **底部提示横幅与快捷键栏**：根据当前模式给出针对性提示（例如全屏游戏提示用快捷键不打断游戏），并常驻显示 `Control+Option+F 当前窗口插帧`、`Control+Option+S 开始 / 停止` 速记和「开始插帧」主按钮。
+- **双击即插**：双击左栏任意窗口行，立即选中并开始插帧。
+
+### 深色外观
+
+<img src="assets/2.0-main-dark.png" width="880" alt="FrameGlide 2.0 深色模式" />
+
+深色外观下选中卡片仍保留主色渐变与左侧指示条，选中文字自动切为高对比亮色，长时间使用不费眼。
+
+---
+
+## 四、右键收藏与右键隐藏
+
+- 在左侧列表任意一行**右键**，无需先选中，即可「收藏 / 取消收藏」或「隐藏『应用名』」。
+- **稳定身份持久保存**：隐藏按应用 Bundle ID（Wine/CrossOver 下按具体游戏 exe）记录，不受窗口标题变化影响；默认列表和菜单栏窗口子菜单都会同步隐藏已隐藏项。
+- **找回与恢复**：勾选左栏「已隐藏」集中查看已隐藏窗口（含其他空间），右键「取消隐藏」即可找回，原来的收藏状态也会保留。
+- **只影响列表，不影响热键**：隐藏某个应用只是不在列表里显示，切到该应用窗口按热键或使用悬浮胶囊依然可以插帧。
+
+---
+
+## 五、游戏低延迟模式与详细设置实例
+
+<img src="assets/2.0-game-details.png" width="880" alt="游戏低延迟模式与展开详细设置" />
+
+上图为选择「游戏」窗口并切到「游戏 · 低延迟」后展开「详细设置」的实际界面：默认采用性能档半分辨率光流、同步呈现与 `900p · 高清` 画面清晰度，底部提示横幅也会自动变为全屏快捷键提示。想进一步压低延迟可切到「极速 · 可能撕裂」，追求稳定帧间隔则保持「同步 · 默认」。
+
+---
+
+## 六、设置中心全部选项
+
+### 「通用」与「快捷键」两页并排一览
+
+<table>
+  <tr><td width="50%"><img src="assets/2.0-settings-general.png" alt="设置 - 通用" /></td><td width="50%"><img src="assets/2.0-settings-shortcuts.png" alt="设置 - 快捷键" /></td></tr>
+</table>
+
+| 分组 | 选项 | 作用与默认状态 |
+| --- | --- | --- |
+| **启动与窗口** | 启动后仅显示菜单栏图标（不弹出主窗口） | 默认关闭；开启后适合常驻后台用快捷键/菜单栏唤起 |
+| | 插帧开始后自动隐藏主窗口 | 默认关闭；开启后点开始插帧自动收起控制面板 |
+| | 在菜单栏图标旁显示实时帧率 | 默认关闭；开启后菜单栏 ⚡ 图标旁直接显示实呈 FPS |
+| **画面悬浮信息** | 浮条显示丢帧、长帧和 GPU 耗时 | 控制底部悬浮状态浮条的详细指标展示 |
+| | 在画面右上角常驻统计面板 | 默认关闭；开启后在插帧画面右上角固定显示实时统计 |
+| | 鼠标移到前台窗口时显示「一键插帧」悬浮按钮 | **默认开启**；即本文第二部分介绍的悬浮插帧胶囊 |
+| **视频与权限** | 设为默认播放器 | 一键把内置「帧流播放器」设为系统视频默认播放器 |
+| | 屏幕录制权限… | 向系统完整登记权限请求后自动打开「录屏与系统录音」页 |
+| | 重新查看入门引导 | 随时重新打开三步入门引导窗口 |
+| | 版本标识 | 页面右下角显示当前版本（如 `FrameGlide 2.0`） |
+
+### 「快捷键」页：全部可自定义的全局快捷键
+
+六项快捷键均支持单独修改修饰键（`Control / Option / Shift / Command` 组合下拉）、按键或选「关闭」，**修改后立即生效**，全屏游戏中也能触发：
+
+| 功能 | 默认快捷键 | 说明 |
+| --- | --- | --- |
+| 对当前窗口开始 | `Control+Option+F` | 切到任意应用窗口即可一键开始插帧（游戏首选） |
+| 开始或停止 | `Control+Option+S` | 开始/停止当前插帧 |
+| 暂停或继续 | `Control+Option+P` | 临时暂停对比原画，再按恢复 |
+| 同步或极速 | `Control+Option+M` | 在「同步」与「极速」呈现模式间快速切换 |
+| 常驻统计 | `Control+Option+H` | 开关右上角常驻性能统计面板 |
+| 退出帧流 | `Control+Option+Q` | 退出应用 |
+
+- **冲突检测**：与系统或其他应用的快捷键冲突、或与其他快捷键重复时，状态列会提示占用原因并保留原快捷键，不会静默失效；正常生效显示「✓ 已生效」。
+- **一键还原**：底部「恢复默认快捷键」可全部重置回默认。
+- **界面键名统一**：正文与按钮提示统一写英文 `Control+Option+F` 这类组合名，菜单栏下拉右侧角标保留 macOS 原生符号画法。
+
+---
+
+## 七、菜单栏控制、性能监视与本地视频
+
+### 菜单栏 ⚡ 快捷控制
+
+- **状态图标与可选帧率**：菜单栏闪电图标用不同形状区分待机、插帧中、暂停和准备状态，可按需开启图标旁实时 FPS。
+- **下拉菜单全功能**：查看当前目标与实呈帧率、开始/停止、暂停/恢复（对比原画）、同步/极速切换、统计开关、屏幕录制权限入口、设置与退出，以及按收藏优先排列的窗口子菜单（收藏的窗口带 ★ 并配高清小图标）。全程也可以只靠菜单栏操作，不用打开主窗口。
+
+### 「监测」管线监视面板与悬浮统计
+
+- 主界面右上角「监测」打开独立的 **「窗口插帧 · 监视」** 窗口，包含：
+  - 当前运行判定结论标题与 4 张实时指标卡（采集帧率、呈现帧率、生成/倍率、耗时等）；
+  - **灰：采集 / 蓝：呈现 / 绿：生成** 三色实时曲线图，直观看帧率抖动与生成情况；
+  - 事件日志开关、「导出所选 JSON…」导出诊断记录、「清除测试记录…」和「打开目录」直达日志文件夹。
+- 画面内另有两种轻量显示方式：底部状态浮条（可叠加丢帧、长帧和 GPU 耗时）和右上角常驻统计面板（通过快捷键 `Control+Option+H` 快速开关）。
+
+### 内置「帧流播放器」与本地视频插帧
+
+- 左下角「打开本地视频…」、菜单栏入口或入门引导里的「只播放本地视频」都能直接进入本地视频补帧，**只看本地视频不需要开启屏幕录制权限**。
+- 播放能力：进度条跳转、全屏播放、单片循环、同目录自动连播、亮度增强（BrightnessBoost 暗部/亮度补偿），以及内置光流插帧。
+- **字幕支持**：支持内嵌多音轨/内嵌字幕轨选择，以及加载 **SRT / VTT 外挂字幕**（兼容 UTF-8 / UTF-16 / GB18030 编码，加载后可在字幕菜单中与内嵌字幕切换）。通过「设置 → 通用 → 设为默认播放器」可将视频文件默认交给它打开。
+
+---
+
+## 八、入门引导与 macOS 15 权限适配
+
+<img src="assets/2.0-guide.png" width="880" alt="FrameGlide 入门引导" />
+
+- **首次启动三步引导**：
+  1. **授予屏幕录制权限**：实时显示授权状态（「✓ 已授权」），一键跳转系统设置；
+  2. **选择常用使用场景**：游戏、视频或采集卡，后续随时可在主界面改；
+  3. **快捷键一键控制**：直接告诉你前台开始/停止/暂停默认键位（可自定义）。
+  底部提供「只播放本地视频」和「开始使用」两个分支。
+- **macOS 15「录屏与系统录音」完整登记流程**：只打开系统设置网址时应用不会出现在列表里，因此软件每次点「去授权」都会先向 TCC 发起请求、等条目落库后再打开系统设置页，授权生效后自动刷新窗口列表（无需手动重启软件）。
+- **权限跨版本稳定**：临时签名的指定代码要求（DR）绑定 **Bundle ID** 而不是每次编译变化的 cdhash，因此在同一安装位置升级重编译后屏幕录制权限继续有效。
+
+---
+
+## 九、安装与从旧版（WindowInterp）迁移
+
+1. 在 [Releases 页面](https://github.com/lrylnx/WindowInterp-Releases/releases/latest) 下载 `FrameGlide-2.0-arm64.zip` 并解压，得到顶层文件夹 `FrameGlide.app`（内部已包含完整的 `FXFG-Worker` 播放/插帧引擎组件）。
+2. 将 `FrameGlide.app` 移入「应用程序」（`/Applications` 或 `~/Applications`）。**请保持文件名为 `FrameGlide.app`**，不要加 `.2.0` 之类后缀，否则 macOS 可能把 `.0` 当成扩展名，导致权限列表里的名字被截断。
+3. **本地临时签名说明**：软件使用绑定 Bundle ID 的本机临时签名，**未经 Apple 公证**。首次打开如遇系统拦截，请右键 App 选择「打开」，或在「系统设置 → 隐私与安全性」中点击「仍要打开」。
+4. **先退出旧版**：从 1.7.x 的 WindowInterp 升级前，请先退出旧版本进程再启动 2.0，避免覆盖层与全局快捷键占用冲突。
+5. **授权一次屏幕录制权限**：2.0 的 Bundle ID 与早期 WindowInterp 不同，首次用于窗口/游戏插帧时请按引导授予「屏幕录制」权限；之后在同一位置升级 2.x 版本无需反复授权。仅播放本地视频可跳过授权。
+6. **快捷键习惯提示**：早期版本说明中的 `⌃⌥P` / `⌃⌥S` 等符号写法，在新界面中统一显示为 `Control+Option+P` / `Control+Option+S`（键位本身不变）。
+
+**系统与体验边界**：需要 Apple Silicon 与 macOS 15 或更新版本。实际流畅度取决于源窗口刷新节奏、显示器刷新率、分辨率与 GPU 负载；受版权保护的 DRM 视频可能无法被采集；窗口跨不同刷新率显示器移动时呈现可能短暂中断调整。
+
+---
+
+## English Overview
+
+**FrameGlide 2.0** (formerly WindowInterp) is a real-time frame interpolation tool for macOS windows, games, capture-card previews and local videos on Apple Silicon Macs running macOS 15 or later. It inserts motion-compensated frames while passing keyboard and mouse input straight through to the source window.
+
+- **New identity & icon**: Rebranded to FrameGlide (帧流) with a new layered glass windows icon (no play triangle or hardcoded `×12` badge).
+- **Hover quick-interpolation pill (new in 2.0)**: Hovering over the frontmost window reveals a small "插帧" pill at its top-right corner. Clicking it interpolates that window **without switching focus**. Configurable under Settings → General.
+- **Redesigned dual-column UI**: Rounded gradient selection card, crisp ImageIO-decoded app icons, equal-width Favorite/Hidden/Other-Space filters, right-click favorite/hide, per-app profiles (isolated per Wine/CrossOver game), four scene modes (Video display-timed, Manual multiplier, Game low-latency, Capture preview), three one-click presets, collapsible advanced settings, and Light/Dark appearance support.
+- **Full settings & hotkeys**: General toggles for startup behavior, menu-bar FPS, HUD stats, and hover pill; fully customizable global shortcuts (`Control+Option+F/S/P/M/H/Q` by default) with conflict detection and one-click reset.
+- **Local video player & monitor**: Built-in interpolated video player with seeking, fullscreen, repeat, folder playback, brightness boost and SRT/VTT external subtitles; dedicated pipeline Monitor window with curves, event logs and JSON export.
+
+Source code and build instructions: [github.com/lrylnx/WindowInterp-Source](https://github.com/lrylnx/WindowInterp-Source).
