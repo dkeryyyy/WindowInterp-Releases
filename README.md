@@ -10,9 +10,11 @@
 
 ### 下载与源码
 
-- **下载最新成品（v2.0，解压即 `FrameGlide.app`）**：[WindowInterp-Releases Releases](https://github.com/lrylnx/WindowInterp-Releases/releases/latest)
-- **完整源代码与构建说明**：v2.0 完整源码包可直接下载上方 Releases 中的 `FrameGlide-Source-2.0.zip`；源码仓库 [WindowInterp-Source](https://github.com/lrylnx/WindowInterp-Source)（当前设为私有，仅所有者可见）
+- **下载最新成品（v2.0.8，DMG 安装包）**：[WindowInterp-Releases Releases](https://github.com/lrylnx/WindowInterp-Releases/releases/latest) · [直接下载 DMG](https://github.com/lrylnx/WindowInterp-Releases/releases/download/v2.0.8/FrameGlide-Predict-2.0.8-arm64.dmg)
+- **完整源代码与构建说明**：历史 v2.0 完整源码包可在 [v2.0 发布页](https://github.com/lrylnx/WindowInterp-Releases/releases/tag/v2.0) 下载 `FrameGlide-Source-2.0.zip`；源码仓库 [WindowInterp-Source](https://github.com/lrylnx/WindowInterp-Source)（当前设为私有，仅所有者可见）
 - [发布记录](https://github.com/lrylnx/WindowInterp-Releases/releases) · [问题反馈](https://github.com/lrylnx/WindowInterp-Releases/issues) · [其他语言简介](docs/languages.md)（多语言简介整理自早期版本）
+
+> **最新 v2.0.8：** 新增并持续优化预测低延迟模式、游戏呈现调度与手动四倍插帧；详见 [v2.0.8 更新说明](https://github.com/lrylnx/WindowInterp-Releases/releases/tag/v2.0.8)。
 
 > 2.0 延续 1.7.24 的 FXFG 光流插帧引擎与调度实现，**不改变光流、排程与采集链路的性能参数**；本次升级集中在全新 UI、悬浮一键插帧、图标与日常操作体验。
 
