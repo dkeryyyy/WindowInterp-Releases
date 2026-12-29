@@ -1,0 +1,1312 @@
+diff --git a/dev/OverlayChecks.swift b/dev/OverlayChecks.swift
+new file mode 100644
+index 0000000..44ba4ce
+--- /dev/null
++++ b/dev/OverlayChecks.swift
+@@ -0,0 +1,124 @@
++import AppKit
++
++@main struct OverlayChecks {
++    static func main() {
++        let primary = CGRect(x: 0, y: 0, width: 1728, height: 1117)
++        let left = primary.offsetBy(dx: -primary.width, dy: 0)
++        func screen(_ rect: CGRect) -> CGRect? {
++            OverlayPolicy.bestScreen(for: rect, in: [primary, left]) { $0 }
++        }
++        // Converted from CG (385,620,1728,1021). Its center is below the display.
++        let partial = CGRect(x: 385, y: -524, width: 1728, height: 1021)
++        precondition(screen(partial) == primary)
++        precondition(screen(partial.offsetBy(dx: 0, dy: -497)) == nil)
++        precondition(screen(.zero) == nil)
++        precondition(screen(primary.offsetBy(dx: -900, dy: 0)) == left)
++        precondition(screen(primary.offsetBy(dx: -864, dy: 0)) == primary)
++        let behavior = OverlayPolicy.behavior
++        precondition(behavior.contains(.transient) && !behavior.contains(.stationary))
++        precondition(behavior.contains([.canJoinAllSpaces, .fullScreenAuxiliary]))
++
++        let owner = getpid() + 1
++        func covers(_ bounds: CGRect, pid: pid_t = getpid() + 2,
++                    level: Int = 0, alpha: Double = 1) -> Bool {
++            OverlayPolicy.covers(primary, sourcePID: owner, row: [
++                kCGWindowLayer as String: level, kCGWindowOwnerPID as String: pid,
++                kCGWindowAlpha as String: alpha, kCGWindowBounds as String: bounds.dictionaryRepresentation
++            ])
++        }
++        precondition(covers(partial))
++        precondition(covers(primary, pid: owner))
++        precondition(!covers(CGRect(x: 8, y: 4, width: 78, height: 25), pid: owner))
++        precondition(!covers(primary, pid: getpid()))
++        precondition(!covers(primary, alpha: 0.01))
++        precondition(!covers(primary, level: 3))
++        precondition(!covers(left))
++        precondition(OverlayPolicy.cornerRadius(primary, screen: primary) == 0)
++        precondition(OverlayPolicy.cornerRadius(CGRect(x:0,y:64,width:1728,height:1020), screen:primary) == 26)
++        precondition(OverlayPolicy.cornerRadius(partial, screen: primary) == 26)
++        let source = CGRect(x:436, y:33, width:1728, height:1014)
++        let small = CGRect(x:20, y:389, width:442, height:259)
++        precondition(OverlayPolicy.isThumbnail(small, native:source))
++        precondition(OverlayPolicy.isThumbnail(CGRect(x:434,y:34,width:1725,height:1012), native:source))
++        precondition(!OverlayPolicy.isThumbnail(small, native:small))
++        precondition(!OverlayPolicy.isThumbnail(small, native:nil))
++        precondition(!OverlayPolicy.isThumbnail(source.offsetBy(dx:0,dy:140), native:source))
++        precondition(!OverlayPolicy.isThumbnail(source.insetBy(dx:0,dy:25), native:source))
++        func dock(_ rect: CGRect, pid: pid_t = 123, level: Int = 18) -> Bool {
++            OverlayPolicy.isOverviewSurface([
++                kCGWindowOwnerPID as String: pid, kCGWindowLayer as String: level,
++                kCGWindowBounds as String: rect.dictionaryRepresentation
++            ], dockPID: 123, screen: primary)
++        }
++        precondition(dock(primary))
++        precondition(!dock(left))
++        precondition(!dock(primary, level:20))
++        precondition(!dock(primary, pid:124))
++        precondition(!dock(small))
++        var background: [String: Any] = [kCGWindowLayer as String:20, kCGWindowOwnerPID as String:pid_t(123),
++            kCGWindowBounds as String:primary.dictionaryRepresentation]
++        precondition(OverlayPolicy.preparingOverview(background, dockPID:123, screen:primary))
++        precondition(!OverlayPolicy.preparingOverview(background, dockPID:123, screen:left))
++        precondition(!OverlayPolicy.preparingOverview(background, dockPID:456, screen:primary))
++        background[kCGWindowIsOnscreen as String] = true
++        precondition(!OverlayPolicy.preparingOverview(background, dockPID:123, screen:primary))
++        background[kCGWindowIsOnscreen as String] = false
++        background[kCGWindowBounds as String] = small.dictionaryRepresentation
++        precondition(!OverlayPolicy.preparingOverview(background, dockPID:123, screen:primary))
++        var overview = WindowOverview()
++        for i in 0..<3 {
++            let t = Double(i) * 60
++            overview.observe(present:dock(primary), frame: source, time:t)
++            precondition(overview.active)
++            overview.observe(present:true, frame: source, time:t + 24)
++            precondition(overview.active) // long hold
++            overview.observe(present:false, frame: source, time:t + 25)
++            precondition(overview.active)
++            overview.observe(present:true, frame: source, time:t + 25.05) // reversal
++            overview.observe(present:false, frame: source, time:t + 26)
++            overview.observe(present:false, frame: source, time:t + 26.04)
++            precondition(overview.active)
++            overview.observe(present:false, frame: source, time:t + 26.08)
++            precondition(!overview.active)
++        }
++        overview.observe(present:true, frame:small, time:200)
++        for step in 0...12 {
++            let frame = source.insetBy(dx: CGFloat(12-step)*4, dy: CGFloat(12-step)*2)
++            overview.observe(present:false, frame:frame, time:201+Double(step)*0.1)
++            precondition(overview.active)
++        }
++        overview.observe(present:false, frame:source, time:202.3)
++        precondition(!overview.active)
++        var watch = WindowPresentationWatchdog()
++        watch.receivedOutput(at: 0)
++        precondition(!watch.stalled)
++        watch.receivedOutput(at: 20) // first update after long inactivity
++        precondition(!watch.stalled)
++        watch.presented()
++        watch.receivedOutput(at: 50) // static content
++        precondition(!watch.stalled)
++        watch.receivedOutput(at: 50.32)
++        precondition(!watch.stalled)
++        watch.receivedOutput(at: 50.38)
++        precondition(watch.stalled)
++        watch.presented()
++        precondition(!watch.stalled)
++        var motion = VideoOverlayMotion()
++        func hold(_ rect: CGRect, _ time: TimeInterval, down: Bool = false) -> Bool {
++            motion.observe(rect: rect, displayed: primary, time: time, mouseDown: down)
++        }
++        precondition(!hold(primary, 0))
++        precondition(!hold(primary, 0.1, down: true))
++        precondition(!hold(primary, 0.2, down: true))
++        precondition(hold(partial, 0.3, down: true))
++        precondition(hold(partial, 1.0, down: true))
++        precondition(!hold(partial, 1.1))
++        for i in 0...80 {
++            let shift = CGFloat(i <= 40 ? i : 80 - i)
++            precondition(hold(primary.insetBy(dx: shift, dy: shift), 2 + Double(i)/60))
++        }
++        precondition(hold(primary, 3.4))
++        precondition(!hold(primary, 3.6))
++        print("Overlay geometry, motion settling, Mission Control behavior and occlusion checks passed")
++    }
++}
+diff --git a/dev/WindowCornerChecks.swift b/dev/WindowCornerChecks.swift
+new file mode 100644
+index 0000000..e6ce175
+--- /dev/null
++++ b/dev/WindowCornerChecks.swift
+@@ -0,0 +1,35 @@
++import Foundation
++import Metal
++
++@main struct WindowCornerChecks {
++    static func main() throws {
++        let device = MTLCreateSystemDefaultDevice()!
++        let pass = try WindowCorners(device: device, diagnostics: false)
++        let queue = device.makeCommandQueue()!
++        for (w,h,pixels) in [(99,79,0), (169,107,52), (54,46,26), (114,67,26)] {
++            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:w,height:h,mipmapped:false)
++            desc.usage = [.shaderRead,.shaderWrite,.renderTarget]
++            desc.storageMode = .shared
++            let tex = device.makeTexture(descriptor:desc)!
++            let region = MTLRegionMake2D(0,0,w,h)
++            var data = [UInt32](repeating:0xff1963af,count:w*h)
++            data.withUnsafeBytes { tex.replace(region:region,mipmapLevel:0,withBytes:$0.baseAddress!,bytesPerRow:w*4) }
++            let command = queue.makeCommandBuffer()!
++            pass.encode(command:command,texture:tex,radius:pixels)
++            command.commit()
++            command.waitUntilCompleted()
++            precondition(command.status == .completed)
++            data.withUnsafeMutableBytes { tex.getBytes($0.baseAddress!,bytesPerRow:w*4,from:region,mipmapLevel:0) }
++            let radius = min(pixels,w/2,h/2)
++            for y in 0..<h {
++                for x in 0..<w {
++                    let dx = max(0,Double(radius - min(x,w-1-x)) - 0.5)
++                    let dy = max(0,Double(radius - min(y,h-1-y)) - 0.5)
++                    let clear = radius > 0 && dx*dx + dy*dy >= Double(radius*radius)
++                    precondition(data[y*w+x] == (clear ? 0 : 0xff1963af))
++                }
++            }
++        }
++        print("PASS Metal corner alpha, interior pixels, fullscreen and small windows")
++    }
++}
+diff --git a/dev/verify.sh b/dev/verify.sh
+index 9b47482..5a608f1 100644
+--- a/dev/verify.sh
++++ b/dev/verify.sh
+@@ -22,3 +22,9 @@ xcrun swiftc -O refresh-worker/GameBlit.swift dev/NativeWindowChecks.swift -o bu
+ build/NativeWindowChecks
+
+ zsh dev/check-cuts.sh
++
++xcrun swiftc -O refresh-worker/OverlayPolicy.swift dev/OverlayChecks.swift -o build/OverlayChecks
++build/OverlayChecks
++
++xcrun swiftc -O refresh-worker/WindowCorners.swift dev/WindowCornerChecks.swift -o build/WindowCornerChecks
++build/WindowCornerChecks
+diff --git a/main.swift b/main.swift
+index 1bc0ace..a0d452f 100644
+--- a/main.swift
++++ b/main.swift
+@@ -4778,6 +4778,7 @@ extension AppDelegate {
+                         emitWorkerEvent(report)
+                     }
+                 case "stopped", "error":
++                    logLine("worker-ended: \(event["message"] ?? "stopped")")
+                     self.stopInterpolation()
+                     if let message = event["message"] as? String { self.statusLabel.stringValue = message }
+                 case "showControl": self.showControl()
+diff --git a/refresh-worker/AppleVTBridge.h b/refresh-worker/AppleVTBridge.h
+index e722d0f..4ae0582 100644
+--- a/refresh-worker/AppleVTBridge.h
++++ b/refresh-worker/AppleVTBridge.h
+@@ -1,6 +1,13 @@
+ #import <Foundation/Foundation.h>
+ #import <CoreMedia/CoreMedia.h>
+ #import <CoreVideo/CoreVideo.h>
++#import <CoreGraphics/CGWindow.h>
++
++// Window list IDs are raw pointers, unavailable directly in Swift.
++@interface WIWindowProbe : NSObject
++- (NSArray<NSDictionary *> * _Nonnull)createdWindows;
++@end
++
+ NS_ASSUME_NONNULL_BEGIN
+ BOOL WIAppleSupported(void);
+ NSObject * _Nullable WIAppleConfiguration(NSInteger width, NSInteger height);
+diff --git a/refresh-worker/AppleVTBridge.m b/refresh-worker/AppleVTBridge.m
+index 5f9dac2..404a9b4 100644
+--- a/refresh-worker/AppleVTBridge.m
++++ b/refresh-worker/AppleVTBridge.m
+@@ -70,3 +70,45 @@ BOOL WIAppleSupported(void) {
+     }
+ }
+ void WIAppleEnd(NSObject *p) { [(id<WIAppleRuntime>)p endSession]; }
++
++// Poll IDs only. Request descriptions just for newly created windows, even
++// when the Dock has not yet ordered them onto the screen. No titles are saved.
++@implementation WIWindowProbe {
++    CFSetRef _previous;
++}
++- (void)dealloc {
++    if (_previous) CFRelease(_previous);
++}
++- (NSArray<NSDictionary *> *)createdWindows {
++    CFArrayRef ids = CGWindowListCreate(kCGWindowListOptionAll, kCGNullWindowID);
++    if (!ids) return @[];
++    CFIndex count = CFArrayGetCount(ids);
++    // In the steady state window IDs rarely change. Reuse the same set
++    // even if the z-order changes.
++    if (_previous && CFSetGetCount(_previous) == count) {
++        CFIndex i = 0;
++        while (i < count && CFSetContainsValue(_previous, CFArrayGetValueAtIndex(ids, i))) i++;
++        if (i == count) {
++            CFRelease(ids);
++            return @[];
++        }
++    }
++    CFMutableSetRef current = CFSetCreateMutable(NULL, count, NULL);
++    CFMutableArrayRef added = NULL;
++    for (CFIndex i = 0; i < count; i++) {
++        const void *windowID = CFArrayGetValueAtIndex(ids, i);
++        CFSetAddValue(current, windowID);
++        if (_previous && !CFSetContainsValue(_previous, windowID)) {
++            if (!added) added = CFArrayCreateMutable(NULL, 0, NULL);
++            CFArrayAppendValue(added, windowID);
++        }
++    }
++    CFRelease(ids);
++    if (_previous) CFRelease(_previous);
++    _previous = current;
++    if (!added) return @[];
++    NSArray *rows = CFBridgingRelease(CGWindowListCreateDescriptionFromArray(added));
++    CFRelease(added);
++    return rows ?: @[];
++}
++@end
+diff --git a/refresh-worker/FrayxelStream.swift b/refresh-worker/FrayxelStream.swift
+index 5250f1b..c1b22c2 100644
+--- a/refresh-worker/FrayxelStream.swift
++++ b/refresh-worker/FrayxelStream.swift
+@@ -175,6 +175,26 @@ final class FrayxelStream {
+         }
+     }
+
++    // Invalidate the outstanding pair on the encoder queue. Keep the compiled
++    // kernels and texture pool, but never interpolate across a window transition.
++    func discardWindowHistory() {
++        lock.withLock { pending = nil }
++        queue.async { [weak self] in
++            guard let self else { return }
++            self.refreshRevision &+= 1
++            self.previous = nil
++            self.historyLease = nil
++            self.primeNeeded = true
++            self.refreshOrigin = nil
++            self.lastBridgedPairEnd = nil
++            self.videoClock = nil
++            self.timing.reset()
++            self.detector = AutomaticVideoCadence(windowRefresh: self.refresh)
++            self.playout = WindowPlayout(refresh: self.refresh)
++            self.onReset?()
++        }
++    }
++
+     func submit(_ pixelBuffer: CVPixelBuffer, pts: CMTime) {
+         let now = CACurrentMediaTime(), raw = pts.seconds
+         let time = raw.isFinite && abs(now - raw) < 10 ? raw : now
+diff --git a/refresh-worker/OverlayPolicy.swift b/refresh-worker/OverlayPolicy.swift
+new file mode 100644
+index 0000000..6b3f3fb
+--- /dev/null
++++ b/refresh-worker/OverlayPolicy.swift
+@@ -0,0 +1,139 @@
++import AppKit
++
++enum OverlayPolicy {
++    // The source participates in Mission Control. Its two helper windows should disappear.
++    static let behavior: NSWindow.CollectionBehavior = [
++        .canJoinAllSpaces, .transient, .fullScreenAuxiliary, .ignoresCycle
++    ]
++
++    // Expose the actual source at its corners, including its native antialiasing.
++    // A maximized window below the menu bar is still a window, not fullscreen.
++    static func cornerRadius(_ rect: CGRect, screen: CGRect?) -> CGFloat {
++        if let screen, abs(screen.minX - rect.minX) < 1, abs(screen.maxX - rect.maxX) < 1,
++           abs(screen.minY - rect.minY) < 1, abs(screen.maxY - rect.maxY) < 1 { return 0 }
++        return min(26, rect.width / 2, rect.height / 2)
++    }
++
++    // All rectangles must be in the same coordinate system. Keep the first screen on ties.
++    static func bestScreen<T>(for rect: CGRect, in screens: [T], frame: (T) -> CGRect) -> T? {
++        var best: T?
++        var area: CGFloat = 0
++        for screen in screens {
++            let overlap = rect.intersection(frame(screen))
++            guard !overlap.isEmpty else { continue }
++            let visible = overlap.width * overlap.height
++            if visible > area { best = screen; area = visible }
++        }
++        return best
++    }
++
++    // On macOS 26 the Dock's overview surface appears before the source starts
++    // shrinking. The ordinary Dock (level 20) and other displays do not count.
++    static func isOverviewSurface(_ row: [String: Any], dockPID: pid_t, screen: CGRect,
++                                  level: Int = 18) -> Bool {
++        guard dockPID > 0, row[kCGWindowLayer as String] as? Int == level,
++              row[kCGWindowOwnerPID as String] as? pid_t == dockPID,
++              let bounds = row[kCGWindowBounds as String] as? NSDictionary,
++              let rect = CGRect(dictionaryRepresentation: bounds) else { return false }
++        let overlap = screen.intersection(rect)
++        return !overlap.isEmpty && overlap.width >= screen.width * 0.95 &&
++               overlap.height >= screen.height * 0.95
++    }
++
++    // The public frame follows the animation. The backing window keeps its
++    // size. Real resizes move both together, apart from rounding / sampling skew.
++    static func isThumbnail(_ frame: CGRect, native: CGRect?) -> Bool {
++        guard let native, frame.width > 0, frame.height > 0,
++              native.width - frame.width > 1, native.height - frame.height > 1 else { return false }
++        let scale = frame.width / native.width
++        return abs(frame.height - native.height * scale) <= 2 + native.height / native.width
++    }
++
++    // Only feed newly created windows here. On macOS 26 the Dock creates
++    // full-display surfaces at level 20 before ordering one at 18. Waiting
++    // for both can lose the first refresh. Never match the existing Dock.
++    static func preparingOverview(_ row: [String: Any], dockPID: pid_t, screen: CGRect) -> Bool {
++        if isOverviewSurface(row, dockPID: dockPID, screen: screen) { return true }
++        return row[kCGWindowIsOnscreen as String] as? Bool != true &&
++               isOverviewSurface(row, dockPID: dockPID, screen: screen, level: 20)
++    }
++
++    // Rows come from optionOnScreenAboveWindow. A sibling window can also cover the source.
++    static func covers(_ frame: CGRect, sourcePID: pid_t, row: [String: Any]) -> Bool {
++        guard let level = row[kCGWindowLayer as String] as? Int, (0...2).contains(level),
++              let pid = row[kCGWindowOwnerPID as String] as? pid_t, pid != getpid(),
++              (row[kCGWindowAlpha as String] as? Double ?? 1) > 0.05,
++              let bounds = row[kCGWindowBounds as String] as? NSDictionary,
++              let r = CGRect(dictionaryRepresentation: bounds) else { return false }
++        // AppKit sometimes lists the window's traffic lights separately.
++        if pid == sourcePID, r.width <= 100, r.height <= 36, r.minY < frame.minY + 36 { return false }
++        let overlap = frame.intersection(r)
++        return !overlap.isNull && overlap.width > 3 && overlap.height > 3
++    }
++}
++
++// A gesture can stop or reverse for an arbitrary time. Only start counting
++// clean samples once both the system surface and the scaling have disappeared.
++struct WindowOverview {
++    private(set) var active = false
++    private var clearSince: TimeInterval?
++    private var clearFrame: CGRect?
++
++    mutating func observe(present: Bool, frame: CGRect, time: TimeInterval) {
++        if present {
++            active = true
++            clearSince = nil
++            clearFrame = nil
++        } else if active {
++            // WindowServer reads can straddle a live resize. Do not rebuild
++            // the capture at each intermediate size if that happens.
++            if let start = clearSince, clearFrame == frame {
++                if time - start >= 0.06 { self = WindowOverview() }
++            } else {
++                clearSince = time
++                clearFrame = frame
++            }
++        }
++    }
++}
++
++// WindowServer also reports frame changes during trackpad gestures, without a
++// pressed mouse button. Wait for a stable frame before restoring the video.
++struct VideoOverlayMotion {
++    private var lastRect: CGRect?
++    private var quietUntil: TimeInterval = 0
++    private var holding = false
++
++    mutating func observe(rect: CGRect, displayed: CGRect, time: TimeInterval,
++                          mouseDown: Bool) -> Bool {
++        if (lastRect ?? displayed) != rect {
++            holding = true
++            quietUntil = time + 0.18
++        }
++        lastRect = rect
++        if !mouseDown && time >= quietUntil { holding = false }
++        return holding
++    }
++}
++
++// A still picture does not require refreshes. Only treat continued output
++// without a successful presentation as a stalled display.
++struct WindowPresentationWatchdog {
++    private var waitingSince: TimeInterval?
++    private var lastOutput: TimeInterval?
++    private(set) var stalled = false
++
++    mutating func receivedOutput(at time: TimeInterval) {
++        // Output resuming after an idle period isn't evidence of a stall.
++        if let lastOutput, time - lastOutput >= 0.35 { waitingSince = nil }
++        lastOutput = time
++        if waitingSince == nil { waitingSince = time }
++        stalled = time - (waitingSince ?? time) >= 0.35
++    }
++
++    mutating func presented() {
++        lastOutput = nil
++        waitingSince = nil
++        stalled = false
++    }
++}
+diff --git a/refresh-worker/WindowCorners.swift b/refresh-worker/WindowCorners.swift
+new file mode 100644
+index 0000000..aa11402
+--- /dev/null
++++ b/refresh-worker/WindowCorners.swift
+@@ -0,0 +1,68 @@
++import Metal
++import Foundation
++
++// Clear only the four outer arcs. A mask on a parent CALayer can force the
++// compositor to flatten the entire Retina surface on each display refresh.
++final class WindowCorners {
++    private let clear: MTLComputePipelineState
++    private let probe: MTLComputePipelineState?
++    private static let source = """
++    #include <metal_stdlib>
++    using namespace metal;
++    kernel void expose_native_corners(texture2d<half, access::write> output [[texture(0)]],
++                                      constant uint &r [[buffer(0)]], uint2 p [[thread_position_in_grid]]) {
++        float2 v = float2(p) + 0.5f - float(r);
++        if (dot(v,v) < float(r*r)) return;
++        uint2 q = uint2(output.get_width()-1,output.get_height()-1) - p;
++        output.write(half4(0),p);
++        output.write(half4(0),q);
++        output.write(half4(0),uint2(p.x,q.y));
++        output.write(half4(0),uint2(q.x,p.y));
++    }
++    kernel void sample_output(texture2d<half, access::read> output [[texture(0)]],
++                              device uint *values [[buffer(0)]], uint i [[thread_position_in_grid]]) {
++        uint2 end = uint2(output.get_width()-1, output.get_height()-1);
++        if (i < 4) {
++            uint2 xy = uint2((i&1)?end.x:0,(i&2)?end.y:0);
++            values[i] = uint(output.read(xy).a * 255);
++        } else {
++            uint2 index = uint2((i-4)%16,(i-4)/16);
++            uint2 xy = ((2*index + 1)*end)/32;
++            half4 c = output.read(xy);
++            values[i] = uint(dot(float3(c.rgb),float3(54,183,18)));
++        }
++    }
++    """
++    init(device: MTLDevice, diagnostics: Bool) throws {
++        let lib = try device.makeLibrary(source: Self.source, options: nil)
++        clear = try device.makeComputePipelineState(function: lib.makeFunction(name: "expose_native_corners")!)
++        probe = diagnostics ? try device.makeComputePipelineState(function: lib.makeFunction(name: "sample_output")!) : nil
++    }
++
++    func encode(command: MTLCommandBuffer, texture: MTLTexture, radius: Int) {
++        let r = min(radius, texture.width/2, texture.height/2)
++        guard r > 0, let encoder = command.makeComputeCommandEncoder() else { return }
++        var size = UInt32(r)
++        encoder.setComputePipelineState(clear)
++        encoder.setTexture(texture,index:0)
++        encoder.setBytes(&size,length:4,index:0)
++        encoder.dispatchThreads(MTLSize(width:r,height:r,depth:1), threadsPerThreadgroup:MTLSize(width:8,height:8,depth:1))
++        encoder.endEncoding()
++    }
++
++    // Optional local diagnostics. Record statistics only, never pixel data.
++    func measure(command: MTLCommandBuffer, texture: MTLTexture, complete: @escaping (Int, Int) -> Void) {
++        guard let probe, let buffer = texture.device.makeBuffer(length: 260 * 4, options:.storageModeShared),
++              let encoder = command.makeComputeCommandEncoder() else { return }
++        encoder.setComputePipelineState(probe)
++        encoder.setTexture(texture,index:0)
++        encoder.setBuffer(buffer,offset:0,index:0)
++        encoder.dispatchThreads(MTLSize(width:260,height:1,depth:1),threadsPerThreadgroup:MTLSize(width:32,height:1,depth:1))
++        encoder.endEncoding()
++        command.addCompletedHandler { cmd in
++            guard cmd.status == .completed else { return }
++            let data = UnsafeBufferPointer(start: buffer.contents().assumingMemoryBound(to: UInt32.self),count:260)
++            complete(Int(data.prefix(4).max() ?? 0), Int(data.dropFirst(4).reduce(0,+))/256)
++        }
++    }
++}
+diff --git a/refresh-worker/main.swift b/refresh-worker/main.swift
+index 792d62d..a1da451 100644
+--- a/refresh-worker/main.swift
++++ b/refresh-worker/main.swift
+@@ -827,6 +827,58 @@ final class CapturePipeline: NSObject, SCStreamOutput, SCStreamDelegate, CAMetal
+     private var displayedFPS = 0.0
+     private var displayedFrames = 0
+     private var displayWindowStart = 0.0
++    // ScreenCaptureKit continues to deliver buffers after orderOut, while
++    // CAMetalDisplayLink stops. Drop hidden inputs before submitting any GPU work.
++    private var cornerPass: WindowCorners?
++    private var cornerPixels = 0
++    @MainActor func setWindowCorners(_ pixels: Int) -> Bool {
++        if cornerPass == nil && pixels > 0 {
++            do {
++                let pass = try WindowCorners(device: device, diagnostics: frameTrace != nil && hasFlag("--diagnostics"))
++                lock.withLock { cornerPass = pass }
++            }
++            catch { logLine("overlay: corner shader unavailable: \(error)") }
++        }
++        lock.withLock { cornerPixels = pixels }
++        return cornerPass != nil
++    }
++    private var windowSuspended = false
++    private var expectedWindowSize: CGSize?
++    private var acceptAfter = 0.0
++    private var presentationWatchdog = WindowPresentationWatchdog()
++    var windowDisplayStalled: Bool { lock.withLock { presentationWatchdog.stalled } }
++    private var windowReady = false
++    var windowFrameReady: Bool { lock.withLock { windowReady } }
++
++    @MainActor func suspendWindow() {
++        let changed = lock.withLock { () -> Bool in
++            guard !windowSuspended else { return false }
++            windowSuspended = true
++            presentationWatchdog.presented()
++            windowReady = false
++            pendingGame.removeAll()
++            latest = nil
++            latestGame = nil
++            gameDisplayTick = 0
++            displayLead = 0
++            lastPresentedTime = 0
++            displayedFPS = 0
++            displayWindowStart = 0
++            displayedFrames = 0
++            return true
++        }
++        if changed { gameStream?.discardWindowHistory() }
++    }
++
++    @MainActor func resumeWindow(capture: CGSize) {
++        lock.withLock {
++            guard windowSuspended else { return }
++            windowSuspended = false
++            acceptAfter = CACurrentMediaTime()
++            expectedWindowSize = capture.width > 0 && capture.height > 0 ? capture : nil
++        }
++    }
++
+     private var lastPresentedTime = 0.0
+     private var slowPresentations = 0
+     var displayFPS: Double { lock.withLock { CACurrentMediaTime() - lastPresentedTime < 2 ? displayedFPS : 0 } }
+@@ -1185,7 +1237,18 @@ final class CapturePipeline: NSObject, SCStreamOutput, SCStreamDelegate, CAMetal
+         }
+
+         if let gameStream {
+-            gameStream.submit(buffer, pts: CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
++            let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
++            let accept = lock.withLock { () -> Bool in
++                guard !windowSuspended else { return false }
++                if let size = expectedWindowSize {
++                    guard CVPixelBufferGetWidth(buffer) == Int(size.width),
++                          CVPixelBufferGetHeight(buffer) == Int(size.height) else { return false }
++                    expectedWindowSize = nil
++                }
++                return !pts.isNumeric || abs(pts.seconds - now) >= 10 || pts.seconds >= acceptAfter
++            }
++            guard accept else { return }
++            gameStream.submit(buffer, pts: pts)
+             return
+         }
+         if let appleStream {
+@@ -1317,7 +1380,10 @@ final class CapturePipeline: NSObject, SCStreamOutput, SCStreamDelegate, CAMetal
+     // from nextDrawable so a newer frame can replace the render mailbox during a wait.
+     private func scheduleGame(_ frames: [GameOutputFrame]) {
+         lock.withLock {
+-            guard !stopped else { return }
++            guard !stopped, !windowSuspended else { return }
++            if !lowLatencyGame && !directVideo && !frames.isEmpty {
++                presentationWatchdog.receivedOutput(at: CACurrentMediaTime())
++            }
+             if lowLatencyGame && !directVideo && !frames.isEmpty {
+                 let now = CACurrentMediaTime()
+                 if pacedQueue {
+@@ -1428,7 +1494,7 @@ final class CapturePipeline: NSObject, SCStreamOutput, SCStreamDelegate, CAMetal
+         }
+         var emptyDepth = 0, headOffset = 0.0
+         let hasFrame = lock.withLock {
+-            guard !stopped else { return false }
++            guard !stopped, !windowSuspended else { return false }
+             gameDisplayTick = target
+             let lead = target - CACurrentMediaTime()
+             displayLead = max(lead, displayLead * 0.98)
+@@ -1523,6 +1589,7 @@ final class CapturePipeline: NSObject, SCStreamOutput, SCStreamDelegate, CAMetal
+     func stream(_ stream: SCStream, didStopWithError error: Error) {
+         lock.lock(); let intentionalStop = stopped; lock.unlock()
+         guard !intentionalStop else { return }
++        logLine("overlay-stream: \(error)")
+         onFatal?("捕获流中断：\(error.localizedDescription)")
+     }
+
+@@ -1816,6 +1883,16 @@ final class CapturePipeline: NSObject, SCStreamOutput, SCStreamDelegate, CAMetal
+                 }
+             }
+         }
++        let (pass, pixels) = lock.withLock { (cornerPass, cornerPixels) }
++        if let cornerPass = pass {
++            cornerPass.encode(command: command, texture: drawable.texture, radius: pixels)
++            if let frameTrace {
++                let id = lock.withLock { renderedFrames + 1 }
++                cornerPass.measure(command: command, texture: drawable.texture) { alpha, luma in
++                    frameTrace.record("surface", ["frame_id":id, "max_corner_alpha":alpha, "mean_y":luma, "radius":pixels])
++                }
++            }
++        }
+         if let game, pacedQueue {
+             airTrace?.add("live_encode_source_wait_ms_encode_ms", game.sourceTime, drawableWait * 1000,
+                           (CACurrentMediaTime() - commitAt) * 1000, game.generated ? 1 : 0)
+@@ -1847,10 +1924,16 @@ final class CapturePipeline: NSObject, SCStreamOutput, SCStreamDelegate, CAMetal
+                 } else if game != nil && (frameDeadline <= CACurrentMediaTime() || (lowLatencyGame && liveTimer && gamePacer != "timer")) { command.present(drawable) }
+                 else { command.present(drawable, atTime: max(CACurrentMediaTime(), frameDeadline)) }
+             }
+-        } else if vkDuration > 0 {
+-            command.present(drawable, afterMinimumDuration: vkDuration)
+         } else {
+-            command.present(drawable)
++            let submittedAt = CACurrentMediaTime()
++            drawable.addPresentedHandler { [weak self] shown in
++                guard let self, shown.presentedTime > 0 else { return }
++                self.lock.withLock {
++                    if !self.windowSuspended && submittedAt >= self.acceptAfter { self.windowReady = true }
++                }
++            }
++            if vkDuration > 0 { command.present(drawable, afterMinimumDuration: vkDuration) }
++            else { command.present(drawable) }
+         }
+         submitted = true
+         command.commit()
+@@ -1894,7 +1977,9 @@ final class CapturePipeline: NSObject, SCStreamOutput, SCStreamDelegate, CAMetal
+     private func recordNativePresentation(_ time: Double, generated: Bool, sourceTime: Double?) {
+         lock.lock(); defer { lock.unlock() }
+         if time == 0, !stopped { unshownDrawables += 1; return }
+-        guard !stopped, time > lastPresentedTime else { return }
++        guard !stopped, !windowSuspended, time > lastPresentedTime else { return }
++        presentationWatchdog.presented()
++        if let sourceTime, sourceTime >= acceptAfter, time >= acceptAfter { windowReady = true }
+         nativePresentationCount += 1
+         if generated { nativePresentedGenerated += 1 }
+         else if let sourceTime, time >= sourceTime {
+@@ -2258,6 +2343,12 @@ final class FirstMouseButton: NSButton {
+     private var sourceMissingSince: Double?
+     private var lastVisibilityCheck = 0.0
+     private var liveCovered = false
++    private var draggingSource = false
++    private var videoMotion = VideoOverlayMotion()
++    private var overview = WindowOverview()
++    private var windowProbe = WIWindowProbe()
++    private var dockApplication: NSRunningApplication?
++    private var revealAfter: TimeInterval = 0
+     var runningSince: CFAbsoluteTime = 0
+     /// 覆盖层窗口 id + 被搬进过的 Space 列表（停止时要撤掉，免得它赖在视频那个 Space 上）。
+     var overlayWindowID: CGWindowID = 0
+@@ -2308,6 +2399,11 @@ final class FirstMouseButton: NSButton {
+         if !usesEngineWorker {
+             followTimer = Timer(timeInterval: 0.25, target: self, selector: #selector(followTick), userInfo: nil, repeats: true)
+             RunLoop.main.add(followTimer!, forMode: .common)
++            // Recheck promptly on app/Space changes. The timer also catches sibling windows.
++            for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
++                NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(workspaceChanged(_:)),
++                                                                  name: name, object: nil)
++            }
+         }
+         statTimer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { watchdog.tick(); self?.tickStatus() } }
+         RunLoop.main.add(statTimer!, forMode: .common)
+@@ -2641,21 +2737,79 @@ final class FirstMouseButton: NSButton {
+         if mode == .window && !overlayActive { followTargetSize() }
+     }
+
++    @objc private func workspaceChanged(_ notification: Notification) {
++        checkSourceSpace()
++    }
++
++    private func hideMissingSource() {
++        if !sourceOffscreen {
++            logLine("overlay-hidden: target not on current display")
++            if !lowLatencyGame {
++                draggingSource = false
++                videoMotion = VideoOverlayMotion()
++            }
++        }
++        sourceOffscreen = true
++        if !lowLatencyGame { suspendVideoOverlay() }
++        verifiedBoundsID = 0
++        resizeWork?.cancel(); resizeWork = nil; pendingRaster = nil
++        if interpWindow?.isVisible == true { interpWindow?.orderOut(nil) }
++        gameHUD?.orderOut(nil)
++    }
++
++    private func observeOverview(_ present: Bool, frame: CGRect, at now: TimeInterval) {
++        let wasActive = overview.active
++        overview.observe(present: present, frame: frame, time: now)
++        guard overview.active != wasActive else { return }
++        draggingSource = false
++        videoMotion = VideoOverlayMotion()
++        verifiedBoundsID = 0
++        resizeWork?.cancel(); resizeWork = nil; pendingRaster = nil
++        if overview.active {
++            // Let WindowServer drop the old image before waiting on any render work.
++            interpWindow?.alphaValue = 0
++            suspendVideoOverlay()
++            logLine("overlay-overview: hidden")
++        } else {
++            // The first clean sample already started the settling interval.
++            revealAfter = now
++            logLine("overlay-overview: native bounds restored")
++        }
++    }
++
+     // Do not switch Spaces after startup. A user may be minimizing the game
+     // or switching to another app. Keep checking even with an ordered-out overlay.
+     func checkSourceSpace() {
+         guard mode == .window, overlayActive, interpTargetID != 0, running, !starting,
+-              let window = interpWindow, let list = CGWindowListCopyWindowInfo(
+-                .optionIncludingWindow, interpTargetID) as? [[String: Any]] else { return }
++              let window = interpWindow else { return }
++        // A warming worker needs its first presentation before the host can
++        // activate it. Suspending on a launch-time resize would deadlock it.
++        guard !isEngineWorker || workerActivated else { return }
++        // Include the source in the same snapshot as its occluders. Two
++        // round trips can otherwise straddle the first frame of an animation.
++        let options: CGWindowListOption = [.optionOnScreenAboveWindow, .optionIncludingWindow, .excludeDesktopElements]
++        guard let list = CGWindowListCopyWindowInfo(options, interpTargetID) as? [[String: Any]] else {
++            hideMissingSource()
++            return
++        }
+         let now = CACurrentMediaTime()
+         lastVisibilityCheck = now
+-        let row = list.first {
++        let sourceIndex = list.lastIndex {
+             ($0[kCGWindowNumber as String] as? CGWindowID) == interpTargetID &&
+             ($0[kCGWindowOwnerPID as String] as? pid_t) == interpTargetPID
+         }
+-        if row == nil {
++        if sourceIndex == nil {
+             if sourceMissingSince == nil { sourceMissingSince = now }
+-            if now - (sourceMissingSince ?? now) > 0.45 {
++            // A temporarily hidden window may disappear from an individual
++            // lookup. Only stop immediately when its original application exited.
++            let closed = NSRunningApplication(processIdentifier: interpTargetPID)?.isTerminated != false
++            if !closed && now - (sourceMissingSince ?? now) > 3,
++               let all = CGWindowListCopyWindowInfo(.optionAll, 0) as? [[String: Any]],
++               all.contains(where: {
++                   ($0[kCGWindowNumber as String] as? CGWindowID) == interpTargetID &&
++                   ($0[kCGWindowOwnerPID as String] as? pid_t) == interpTargetPID
++               }) { sourceMissingSince = now }
++            if closed || now - (sourceMissingSince ?? now) > 3 {
+                 let message = "目标窗口已关闭，请重新选择窗口"
+                 if isEngineWorker { emitWorkerEvent(["event":"error","message":message]) }
+                 stopInterpolation()
+@@ -2663,52 +2817,130 @@ final class FirstMouseButton: NSButton {
+                 return
+             }
+         } else { sourceMissingSince = nil }
+-        guard let row, row[kCGWindowIsOnscreen as String] as? Bool == true,
++        guard let sourceIndex else { hideMissingSource(); return }
++        let row = list[sourceIndex]
++        guard row[kCGWindowIsOnscreen as String] as? Bool == true,
+               let d = row[kCGWindowBounds as String] as? NSDictionary,
+-              let frame = CGRect(dictionaryRepresentation:d), frame.width >= 64, frame.height >= 64, strictScreenFor(cgFrame:frame) != nil else {
+-            sourceOffscreen = true
+-            verifiedBoundsID = 0
+-            if window.isVisible { window.orderOut(nil) }
+-            gameHUD?.orderOut(nil)
++              let frame = CGRect(dictionaryRepresentation:d), frame.width >= 64, frame.height >= 64, let screen = strictScreenFor(cgFrame:frame) else {
++            hideMissingSource()
+             return
+         }
+-        if sourceOffscreen {
+-            sourceOffscreen = false
+-            if !paused || !lowLatencyGame {
+-                window.setFrame(appkitRect(fromCG:frame),display:true)
+-                positionGameHUD(overlayFrame:window.frame)
+-                window.orderFrontRegardless()
+-                setFloatingControlsVisible(floatingControlsVisible)
++        // Occlusion is independent of interpolation mode. Check it BEFORE restoring either
++        // floating window, including after a Space switch or a warm worker handoff.
++        let above = list[..<sourceIndex]
++        if !lowLatencyGame {
++            if dockApplication?.isTerminated != false {
++                dockApplication = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first
+             }
+-        }
+-        if lowLatencyGame, !paused {
+-            // A floating overlay must not conceal a dialog or another normal
+-            // window that is now receiving the clicks underneath it.
+-            let above = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow,.excludeDesktopElements],
+-                                                   interpTargetID) as? [[String:Any]] ?? []
+-            liveCovered = above.contains { other in
+-                guard let level = other[kCGWindowLayer as String] as? Int, (0...2).contains(level),
+-                      other[kCGWindowOwnerPID as String] as? pid_t != getpid(),
+-                      (other[kCGWindowAlpha as String] as? Double ?? 1) > 0.05,
+-                      let bounds = other[kCGWindowBounds as String] as? NSDictionary,
+-                      let r = CGRect(dictionaryRepresentation:bounds) else { return false }
+-                // AppKit may expose the titlebar traffic lights as a separate
+-                // level-zero window owned by the source process.
+-                if other[kCGWindowOwnerPID as String] as? pid_t == interpTargetPID,
+-                   r.width <= 100, r.height <= 36, r.minY < frame.minY + 36 { return false }
+-                let overlap = frame.intersection(r)
+-                return !overlap.isNull && overlap.width > 3 && overlap.height > 3
++            let dockPID = dockApplication?.processIdentifier ?? -1
++            // The Y-axis conversion is its own inverse.
++            let display = appkitRect(fromCG: screen.frame)
++            let surface = above.contains {
++                OverlayPolicy.isOverviewSurface($0, dockPID: dockPID, screen: display)
++            }
++            // The two queries can also disagree during live resize. Keep the
++            // existing motion hold when the backing window is changing too.
++            let native = SpacePrivate.bounds(interpTargetID)
++            let scaled = native?.size == window.frame.size && OverlayPolicy.isThumbnail(frame, native: native)
++            observeOverview(surface || scaled, frame: frame, at: now)
++            guard !overview.active else { return }
++        }
++        liveCovered = above.contains { OverlayPolicy.covers(frame, sourcePID: interpTargetPID, row: $0) }
++        let returning = sourceOffscreen
++        sourceOffscreen = false
++        if paused && lowLatencyGame { return }
++        // Snap to the authoritative bounds before revealing a previously hidden frame.
++        if !draggingSource && (returning || paused || (!liveCovered && (liveObscured || window.alphaValue <= 0.01))) {
++            verifiedBoundsID = 0
++            let rect = appkitRect(fromCG: frame)
++            if window.frame != rect {
++                if !lowLatencyGame && !paused { suspendVideoOverlay() }
++                window.setFrame(rect, display: true)
++                positionGameHUD(overlayFrame: rect)
++                updateWindowCorners(window)
++            }
++            if returning && !lowLatencyGame { videoMotion = VideoOverlayMotion() }
++            if !lowLatencyGame, !paused, !liveCovered,
++               let current = selected, let metal,
++               current.frame.size != frame.size || metal.contentsScale != screen.backingScaleFactor {
++                metal.contentsScale = screen.backingScaleFactor
++                applyCaptureSizeChange(frame)
++                window.contentView?.layoutSubtreeIfNeeded()
+             }
+         }
++        updateLiveVisibility()
++        if returning && (lowLatencyGame || (!paused && !liveObscured)) {
++            window.orderFrontRegardless()
++            setFloatingControlsVisible(floatingControlsVisible)
++        }
++    }
++
++    private func updateWindowCorners(_ window: NSWindow) {
++        guard overlayActive, mode == .window, !hasFlag("--solid"), let layer = window.contentView?.layer else { return }
++        let rect = window.frame
++        let screen = OverlayPolicy.bestScreen(for: rect, in: NSScreen.screens) { $0.frame }
++        let radius = OverlayPolicy.cornerRadius(rect, screen: screen?.frame)
++        CATransaction.begin()
++        CATransaction.setDisableActions(true)
++        layer.backgroundColor = NSColor.clear.cgColor
++        layer.isOpaque = false
++        let pixelScale = (metal?.drawableSize.width ?? 0) / max(rect.width, 1)
++        let gpu = pipeline?.setWindowCorners(Int(ceil(radius * pixelScale))) == true
++        layer.cornerCurve = .circular
++        layer.cornerRadius = gpu ? 0 : radius
++        layer.masksToBounds = !gpu && radius > 0
++        CATransaction.commit()
++    }
++
++    private func suspendVideoOverlay() {
++        if !liveObscured || interpWindow?.isVisible == true {
++            revealAfter = CACurrentMediaTime() + 0.10
++            if interpWindow?.isVisible == true { interpWindow?.orderOut(nil) }
++            pipeline?.suspendWindow()
++        }
++        if gameHUD?.isVisible == true { gameHUD?.orderOut(nil) }
++        liveObscured = true
+     }
+
+     private func updateLiveVisibility() {
+-        guard lowLatencyGame, overlayActive, running, !paused, !sourceOffscreen,
+-              !isEngineWorker || workerActivated, let window = interpWindow, let pipeline else {return}
+-        // Keep the drawable alive while revealing the original app. Fully ordering
+-        // it out can suspend the presentation callbacks needed for recovery.
+-        let revealSource = liveCovered || pipeline.outputAge > 0.60
+-        let desired:CGFloat = revealSource ? 0.01 : workerOutputAlpha
++        guard mode == .window, overlayActive, running, !sourceOffscreen, !overview.active, !starting, !(paused && lowLatencyGame),
++              !isEngineWorker || workerActivated, let window = interpWindow else { return }
++        if !lowLatencyGame {
++            if liveCovered || draggingSource {
++                suspendVideoOverlay()
++                return
++            }
++            if paused {
++                if window.isVisible { window.orderOut(nil) }
++                liveObscured = true
++                setFloatingControlsVisible(floatingControlsVisible)
++                return
++            }
++            if !liveObscured && pipeline?.windowDisplayStalled == true {
++                logLine("overlay: output is advancing without presentations, revealing source")
++                suspendVideoOverlay()
++                return
++            }
++            guard CACurrentMediaTime() >= revealAfter else { return }
++            if !window.isVisible {
++                // Ordering out stops display callbacks. Warm up at one alpha
++                // step, with the native source visible until a real presentation.
++                window.alphaValue = 1.0 / 255
++                pipeline?.resumeWindow(capture: adaptiveRaster.capture)
++                window.orderFrontRegardless()
++                liveObscured = true
++            }
++            if liveObscured || window.alphaValue <= 0.01 {
++                guard pipeline?.windowFrameReady != false else { return }
++                window.alphaValue = workerOutputAlpha
++                liveObscured = false
++                setFloatingControlsVisible(floatingControlsVisible)
++                logLine("overlay-ready: source aligned, drawable presented frame=\(window.frame)")
++            }
++            return
++        }
++        let revealSource = liveCovered || draggingSource || (pipeline?.outputAge ?? 0) > 0.60
++        let desired: CGFloat = revealSource ? 0.01 : workerOutputAlpha
+         guard revealSource != liveObscured || abs(window.alphaValue - desired) > 0.0001 else { return }
+         liveObscured = revealSource
+         window.alphaValue = desired
+@@ -2926,6 +3158,7 @@ final class FirstMouseButton: NSButton {
+             defer {
+                 if self.startGeneration == generation {
+                     self.starting = false
++                    if self.running && self.overlayActive { self.checkSourceSpace() }
+                     self.startButton.title = self.running ? wiText("停止插帧", "Stop") : wiText("开始插帧", "Start")
+                 }
+             }
+@@ -3019,6 +3252,7 @@ final class FirstMouseButton: NSButton {
+                     }
+                 }
+                 self.pipeline = pipeline
++                if let window = self.interpWindow { self.updateWindowCorners(window) }
+                 self.interpTargetID = target.windowID
+                 self.interpTargetPID = target.pid
+                 self.sourceOffscreen = false
+@@ -3108,6 +3342,7 @@ final class FirstMouseButton: NSButton {
+         mouseActivityTimer?.invalidate()
+         mouseActivityTimer = nil
+         trackingTimer?.invalidate(); trackingTimer = nil
++        overview = WindowOverview()
+         resizeWork?.cancel(); resizeWork = nil; pendingRaster = nil
+         hudTimer?.invalidate()
+         hudTimer = nil
+@@ -3140,9 +3375,10 @@ final class FirstMouseButton: NSButton {
+             w.isReleasedWhenClosed = false
+             w.collectionBehavior.insert(.fullScreenPrimary)
+             w.acceptsMouseMovedEvents = !useOverlay
+-            w.backgroundColor = .black
++            w.backgroundColor = useOverlay && mode == .window ? .clear : .black
++            if useOverlay { w.animationBehavior = .none }
+             if isEngineWorker { w.alphaValue = 0.01 }
+-            let root = NSView(); root.wantsLayer = true; root.layer?.backgroundColor = NSColor.black.cgColor
++            let root = NSView(); root.wantsLayer = true; root.layer?.backgroundColor = w.backgroundColor.cgColor
+             w.contentView = root
+
+             video = VideoView(frame: .zero)
+@@ -3159,7 +3395,7 @@ final class FirstMouseButton: NSButton {
+             // 3 个 drawable 池耗尽后 FXFG 的 present hook 被静默旁路（引擎 generated=0）。
+             metal.contentsScale = w.backingScaleFactor
+             metal.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+-            video.layer?.backgroundColor = NSColor.black.cgColor
++            video.layer?.backgroundColor = w.backgroundColor.cgColor
+             video.layer?.masksToBounds = true
+             if hasFlag("--layer-test") {
+                 video.layer = metal
+@@ -3218,7 +3454,7 @@ final class FirstMouseButton: NSButton {
+         overlayActive = useOverlay     // 只有真在铺覆盖层时才允许跟随，见 overlayActive 声明处
+         if useOverlay {
+             interpWindow.styleMask = [.borderless]
+-            interpWindow.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
++            interpWindow.collectionBehavior = OverlayPolicy.behavior
+             // `.floating`（3，盖过普通窗口即可）：我们只需要压住源窗口，
+             // 不需要压过菜单栏 —— 源窗口本来也不会伸到菜单栏底下。
+             let anchoredLevel = max(NSWindow.Level.floating.rawValue, sourceLayer)
+@@ -3243,7 +3479,13 @@ final class FirstMouseButton: NSButton {
+             // Set before the very first order operation, including warm switches.
+             interpWindow.acceptsMouseMovedEvents = false
+             interpWindow.ignoresMouseEvents = true
+-            if reopening && lowLatencyGame { interpWindow.alphaValue = 0.01 }
++            if reopening && mode == .window { interpWindow.alphaValue = 0.01 }
++            updateWindowCorners(interpWindow)
++            if mode == .window && !lowLatencyGame {
++                interpWindow.alphaValue = 1.0 / 255
++                liveObscured = true
++                revealAfter = 0
++            }
+
+             // ① 先把覆盖层显示出来（此时还在用户当前那个 Space）。
+             if !reopening, let below = argument("--below-window"), let number = Int(below) {
+@@ -3596,7 +3838,10 @@ final class FirstMouseButton: NSButton {
+             startGeneration += 1
+             starting = false
+             pipeline?.stop()
++            draggingSource = false
++            videoMotion = VideoOverlayMotion()
+             if lowLatencyGame && overlayActive { interpWindow?.orderOut(nil) }
++            else { checkSourceSpace() }
+             logLine("pause: 已暂停（采集/渲染已停）")
+         } else {
+             logLine("pause: 继续（重建采集）")
+@@ -3627,7 +3872,8 @@ final class FirstMouseButton: NSButton {
+         badge?.isHidden = !comparisonHUD && (!visible || !showBadge)
+         badge?.alphaValue = comparisonHUD || visible ? 1 : 0
+         // 隐藏面板同时撤掉命中区域，避免看不见的按钮挡住源窗口。
+-        if visible && !sourceOffscreen && !(lowLatencyGame && (paused || liveObscured)) {
++        let canResume = paused && !lowLatencyGame && !liveCovered && !draggingSource
++        if visible && !sourceOffscreen && !overview.active && (!liveObscured || canResume) && !(lowLatencyGame && paused) {
+             if gameHUD?.isVisible == false { gameHUD?.orderFrontRegardless() }
+         }
+         else { gameHUD?.orderOut(nil) }
+@@ -3641,17 +3887,54 @@ final class FirstMouseButton: NSButton {
+         verifiedBoundsID = 0
+         liveObscured = false
+         liveCovered = false
++        draggingSource = false
++        videoMotion = VideoOverlayMotion()
++        windowProbe = WIWindowProbe()
+         let tracking = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
+             MainActor.assumeIsolated {
+-                guard let self, let window = self.interpWindow, self.overlayActive, self.running, !self.paused else { return }
++                guard let self, let window = self.interpWindow, self.overlayActive, self.running,
++                      !self.paused, !isEngineWorker || self.workerActivated else { return }
+                 let now = CACurrentMediaTime()
++                var changed = false
++                if !lowLatencyGame && !self.starting && !self.draggingSource &&
++                   window.isVisible && !self.overview.active && !self.sourceOffscreen {
++                    let created = self.windowProbe.createdWindows()
++                    changed = !created.isEmpty
++                    if changed, let dock = self.dockApplication, let screen = window.screen,
++                       let rows = created as? [[String: Any]] {
++                        let display = self.appkitRect(fromCG: screen.frame)
++                        if rows.contains(where: {
++                            OverlayPolicy.preparingOverview($0, dockPID: dock.processIdentifier, screen: display)
++                        }) {
++                            self.observeOverview(true, frame: window.frame, at: now)
++                            self.lastVisibilityCheck = now
++                            logLine("overlay-overview: Dock surface created")
++                            return
++                        }
++                    }
++                }
+                 let dragging = !self.sourceOffscreen && NSEvent.pressedMouseButtons & 1 != 0 && window.frame.insetBy(dx: -48, dy: -48).contains(NSEvent.mouseLocation)
+                 // Check the source even for keyboard or programmatic moves.
+                 // The first movement otherwise waits for the 250 ms poll.
+-                self.updateLiveVisibility()
+-                if !self.starting { self.followOverlayFrame() }
+-                if !dragging && now >= self.trackUntil {
+-                    self.trackingTimer?.fireDate = Date(timeIntervalSinceNow: 0.05)
++                if !self.starting {
++                    if !lowLatencyGame && !self.draggingSource {
++                        if changed || now - self.lastVisibilityCheck >= (dragging ? 0.025 : 0.06) {
++                            self.checkSourceSpace()
++                        }
++                    }
++                    self.followOverlayFrame()
++                }
++                if lowLatencyGame && self.draggingSource && NSEvent.pressedMouseButtons & 1 == 0 {
++                    self.draggingSource = false
++                    self.checkSourceSpace()
++                } else {
++                    self.updateLiveVisibility()
++                }
++                if !dragging && now >= self.trackUntil && !self.draggingSource {
++                    let watching = !lowLatencyGame && !self.overview.active && !self.sourceOffscreen && !self.liveCovered
++                    if !watching {
++                        self.trackingTimer?.fireDate = Date(timeIntervalSinceNow: lowLatencyGame ? 0.05 : 1.0/30)
++                    }
+                 }
+             }
+         }
+@@ -3771,11 +4054,12 @@ final class FirstMouseButton: NSButton {
+                                  styleMask: [.borderless, .nonactivatingPanel],
+                                  backing: .buffered, defer: false)
+             panel.isFloatingPanel = true
++            panel.animationBehavior = .none
+             panel.ignoresMouseEvents = lowLatencyGame
+             panel.hidesOnDeactivate = false
+             // floating 与覆盖层同级：后 order 的在上，稳压覆盖层一头。
+             panel.level = .floating
+-            panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
++            panel.collectionBehavior = OverlayPolicy.behavior
+             panel.isOpaque = false
+             panel.backgroundColor = .clear          // 圆角黑底由内容层自己画
+             panel.hasShadow = true
+@@ -3885,7 +4169,8 @@ final class FirstMouseButton: NSButton {
+         // A detached query during a move can hold the connection lock while
+         // waiting for the main thread's next commit (observed ~500 ms stalls).
+         // Serialize this single-window lookup and the move on the main actor.
+-        guard !sourceOffscreen, interpWindow?.isVisible == true else { return }
++        guard !sourceOffscreen, !overview.active, !isEngineWorker || workerActivated,
++              let window = interpWindow, window.isVisible || (!lowLatencyGame && liveObscured) else { return }
+         let now = CACurrentMediaTime()
+         let id = interpTargetID
+         // Full descriptions can wait for a previous AppKit move transaction.
+@@ -3897,9 +4182,17 @@ final class FirstMouseButton: NSButton {
+             return
+         }
+         verifiedBoundsID = 0
+-        guard let frame = Self.windowFrameFromCGWindowList(id) else { return }
+-        if let fast = SpacePrivate.bounds(id), fast.size == frame.size,
+-           abs(fast.minX-frame.minX) < 48, abs(fast.minY-frame.minY) < 48 {
++        guard let frame = Self.windowFrameFromCGWindowList(id) else {
++            hideMissingSource()
++            return
++        }
++        let native = SpacePrivate.bounds(id)
++        if !lowLatencyGame && native?.size == window.frame.size && OverlayPolicy.isThumbnail(frame, native: native) {
++            observeOverview(true, frame: frame, at: now)
++            return
++        }
++        if let fast = native, fast.size == frame.size,
++           abs(fast.minX-frame.minX) < 1, abs(fast.minY-frame.minY) < 1 {
+             verifiedBoundsID = id
+             boundsVerifiedUntil = now + 0.25
+         }
+@@ -3907,25 +4200,45 @@ final class FirstMouseButton: NSButton {
+     }
+
+     private func applyOverlayFrame(_ f: CGRect) {
+-        guard let iw = interpWindow, iw.isVisible, f.width >= 64, f.height >= 64 else { return }
+-        // 垃圾帧守卫：窗口列表偶发会给出一个**不在任何屏幕内**的 frame
+-        // （窗口刚销毁、正在跨 Space 迁移、或 window server 的中间态）。
+-        // 这种帧套上去一定会把覆盖层甩到看不见的地方，且肉眼表现为「跳一下」。
+-        // 宁可不贴（停在原位，250ms 后下一拍重试），也不要贴错。
+-        // 注意：这**不是**对「某次 @790,278」那个未复现异常的修复 —— 那次的值仍在屏内，
+-        // 这道守卫拦不住它。它拦的是「frame 根本不在屏幕上」这一整个类别。
+-        guard let fScreen = strictScreenFor(cgFrame: f) else {
+-            let k = "\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))"
++        guard let iw = interpWindow else { return }
++        guard f.width >= 64, f.height >= 64, let fScreen = strictScreenFor(cgFrame: f) else {
++            hideMissingSource()
++            let k = String(describing: f)
+             if k != lastOverlayRejectKey {       // 去重：拖出去那一秒别刷屏
+                 lastOverlayRejectKey = k
+-                logLine("overlay-follow: 跳过屏外帧 \(k)（不在任何屏幕内）")
++                logLine("overlay-follow: 暂时隐藏覆盖层 \(k)（窗口过小或不在屏幕内）")
+             }
+             return
+         }
+         lastOverlayRejectKey = ""
+         let nf = appkitRect(fromCG: f)
+         let cur = iw.frame
++        if !lowLatencyGame {
++            let now = CACurrentMediaTime()
++            let down = NSEvent.pressedMouseButtons & 1 != 0
++            if videoMotion.observe(rect: nf, displayed: cur, time: now, mouseDown: down) {
++                if !draggingSource {
++                    draggingSource = true
++                    resizeWork?.cancel(); resizeWork = nil; pendingRaster = nil
++                    updateLiveVisibility()
++                    logLine("overlay-motion: hide until stable")
++                }
++                trackUntil = now + 0.25
++                return
++            }
++            if draggingSource {
++                draggingSource = false
++                revealAfter = 0
++                verifiedBoundsID = 0
++                checkSourceSpace()
++                logLine("overlay-motion: settled source=\(nf) overlay=\(iw.frame) covered=\(liveCovered)")
++                return
++            }
++            if liveObscured { return }
++        }
+         if nf != cur {
++            // Only reveal on actual window movement, never just a click or an in-game drag.
++            if lowLatencyGame && NSEvent.pressedMouseButtons & 1 != 0 { draggingSource = true }
+             let now = CACurrentMediaTime()
+             if trackUntil <= now {
+                 trackingTimer?.fireDate = Date(timeIntervalSinceNow: 1.0 / 120)
+@@ -3933,13 +4246,18 @@ final class FirstMouseButton: NSButton {
+             trackUntil = now + 0.25
+             if nf.size == cur.size { iw.setFrameOrigin(nf.origin) }
+             else { iw.setFrame(nf, display: true) }
++            updateWindowCorners(iw)
+             positionGameHUD(overlayFrame: nf)
+             if now - lastMoveLog >= 1 {
+                 lastMoveLog = now
+                 logLine("overlay-follow: \(nf) screen=\(fScreen.localizedName)")
+             }
+         }
+-        guard let t = selected else { return }
++        // Avoid rebuilding capture textures for intermediate Mission Control thumbnails.
++        guard let t = selected, iw.occlusionState.contains(.visible), !draggingSource else {
++            resizeWork?.cancel(); resizeWork = nil; pendingRaster = nil
++            return
++        }
+         let scaleChanged = metal.contentsScale != fScreen.backingScaleFactor
+         if scaleChanged || iw.screen.map({ $0 != screenFor(cgFrame: t.frame) }) == true {
+             metal.contentsScale = fScreen.backingScaleFactor
+@@ -3958,6 +4276,8 @@ final class FirstMouseButton: NSButton {
+                 guard let self, self.running, !self.paused, self.overlayActive,
+                       let frame = self.pendingRaster else { return }
+                 self.pendingRaster = nil
++                guard !self.sourceOffscreen, !self.overview.active, !self.draggingSource,
++                      self.interpWindow?.occlusionState.contains(.visible) == true else { return }
+                 self.applyCaptureSizeChange(frame)
+             }
+             resizeWork = work
+@@ -3975,7 +4295,10 @@ final class FirstMouseButton: NSButton {
+         let capture = adaptiveRaster.capture, full = adaptiveRaster.output
+         guard capture.width > 1, capture.height > 1, let pipeline else { return }
+         let drawable = vkRefreshBackend ? capture : full
+-        if metal?.drawableSize != drawable { metal?.drawableSize = drawable }
++        if metal?.drawableSize != drawable {
++            metal?.drawableSize = drawable
++            if let window = interpWindow { updateWindowCorners(window) }
++        }
+         video?.movieAspect = full.width / full.height
+         video?.needsLayout = true
+         pipeline.renderSize = drawable
+@@ -4006,22 +4329,13 @@ final class FirstMouseButton: NSButton {
+         return NSRect(x: cg.origin.x, y: mainTop - cg.maxY, width: cg.width, height: cg.height)
+     }
+
+-    /// 严格版「这帧落在哪块屏」：**不在任何屏幕内就返回 nil**。
+-    /// 不能复用 `screenFor` —— 它的末尾是 `?? NSScreen.main`（对着「一定要给块屏」的场景写的），
+-    /// 拿它判垃圾帧等于把垃圾帧也兜成 NSScreen.main，判据当场失效。
++    // A draggable window may still cover much of a screen with its center outside.
+     func strictScreenFor(cgFrame: CGRect) -> NSScreen? {
+-        let mainTop = NSScreen.screens.first?.frame.maxY ?? 0
+-        let point = CGPoint(x: cgFrame.midX, y: mainTop - cgFrame.midY)
+-        return NSScreen.screens.first { $0.frame.contains(point) }
++        OverlayPolicy.bestScreen(for: appkitRect(fromCG: cgFrame), in: NSScreen.screens) { $0.frame }
+     }
+
+     func screenFor(cgFrame: CGRect) -> NSScreen? {
+-        // CG 坐标（左上原点）→ AppKit 坐标（左下原点）
+-        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+-        let mainTop = NSScreen.screens.first.map { $0.frame.maxY } ?? primaryHeight
+-        let appkitY = mainTop - cgFrame.midY
+-        let point = CGPoint(x: cgFrame.midX, y: appkitY)
+-        return NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main
++        strictScreenFor(cgFrame: cgFrame) ?? NSScreen.main
+     }
+
+     func scaleFactor(for cgFrame: CGRect) -> CGFloat {
+@@ -4478,7 +4792,8 @@ final class FirstMouseButton: NSButton {
+             if !overlayActive { visibility = "window" }
+             else if paused { visibility = "paused" }
+             else if sourceOffscreen { visibility = "offscreen" }
+-            else if lowLatencyGame && liveObscured { visibility = liveCovered ? "covered" : "idle" }
++            else if draggingSource { visibility = "moving" }
++            else if liveObscured { visibility = liveCovered ? "covered" : "idle" }
+             else { visibility = "overlay" }
+             emitWorkerEvent(["event": "stats", "visibility": visibility, "frames": pipeline?.frameCount ?? 0,
+                              "unshownDrawables": pipeline?.unshownCount ?? 0,
+@@ -4564,6 +4879,7 @@ final class FirstMouseButton: NSButton {
+
+ extension AppDelegate {
+     func applicationWillTerminate(_ notification: Notification) {
++        NSWorkspace.shared.notificationCenter.removeObserver(self)
+         engineSwitchWork?.cancel()
+         pendingTimeout?.cancel()
+         pendingSession?.stop()
+@@ -4820,13 +5136,17 @@ extension AppDelegate {
+         case "activate":
+             pauseRevision = command["revision"] as? Int ?? pauseRevision
+             workerActivated = true
+-            interpWindow?.alphaValue = workerOutputAlpha
+-            if !sourceOffscreen { interpWindow?.orderFrontRegardless() }
+             if overlayActive, let window = interpWindow {
+                 window.ignoresMouseEvents = true
++                if mode == .window { checkSourceSpace() }
++                else { window.alphaValue = workerOutputAlpha }
++                if !sourceOffscreen && !paused && (lowLatencyGame || !liveObscured) {
++                    window.orderFrontRegardless()
++                }
+                 showGameHUD(overlayFrame: window.frame)
+-                checkSourceSpace()
+-                updateLiveVisibility()
++            } else {
++                interpWindow?.alphaValue = workerOutputAlpha
++                interpWindow?.orderFrontRegardless()
+             }
+             if command["paused"] as? Bool == true {
+                 if running { setPaused(true) }
