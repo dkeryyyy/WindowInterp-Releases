@@ -1,0 +1,224 @@
+diff --git a/ControlHub.swift b/ControlHub.swift
+index 254c6c5..7dc3692 100644
+--- a/ControlHub.swift
++++ b/ControlHub.swift
+@@ -1011,7 +1011,7 @@ extension AppDelegate {
+         if needsGuide { showControl(); return }
+         if let win = hub.settings, win.isVisible { win.makeKeyAndOrderFront(nil); NSApp.activate(); return }
+
+-        let win = auxWindow(wiText("帧流设置", "FrameGlide Settings"), 640, 540)
++        let win = auxWindow(wiText("帧流设置", "FrameGlide Settings"), 640, 580)
+         hub.settings = win
+         let tabs = NSTabView()
+         tabs.controlSize = .large
+@@ -1039,7 +1039,8 @@ extension AppDelegate {
+             return l
+         }
+
+-        let hudNote = subLabel(wiText("「浮条详情」在底部浮条追加丢帧与耗时；「常驻统计」固定在画面右上角显示。", "Overlay details add drop and GPU info to the bottom bar; persistent stats stay in the corner."))
++        let barDetails = setting(wiText("浮条显示丢帧、长帧和 GPU 耗时", "Show drop, pacing and GPU details"), hudStats, 201)
++        barDetails.isEnabled = !hideControlBar
+         let generalPage = column([
+             label(wiText("启动与窗口", "Startup and windows"), 14, .semibold),
+             setting(wiText("启动后仅显示菜单栏图标（不弹出主窗口）", "Start in the menu bar"), preferences.bool(forKey: "startHidden"), 101),
+@@ -1047,10 +1048,11 @@ extension AppDelegate {
+             setting(wiText("在菜单栏图标旁显示实时帧率", "Show presented FPS in the menu bar"), preferences.bool(forKey: "menuFPS"), 103),
+             separatorLine(),
+             label(wiText("画面悬浮信息", "On-screen overlays"), 14, .semibold),
+-            setting(wiText("浮条显示丢帧、长帧和 GPU 耗时", "Show drop, pacing and GPU details"), hudStats, 201),
++            setting(wiText("隐藏底部插帧控制条", "Hide the bottom interpolation controls"), hideControlBar, 204),
++            subLabel(wiText("隐藏后仍可通过菜单栏或快捷键暂停、继续和停止插帧。", "Use the menu bar or keyboard shortcuts to pause, resume or stop interpolation.")),
++            barDetails,
+             setting(wiText("在画面右上角常驻统计面板", "Keep statistics visible"), comparisonHUD, 202),
+             setting(wiText("鼠标移到前台窗口时显示「一键插帧」悬浮按钮", "Show quick-interp hover button on front window"), quickInterpHoverEnabled, 203),
+-            hudNote,
+             subLabel(wiText("悬浮按钮：在前台窗口内轻移鼠标会在右上角唤出小胶囊，点一下直接插帧；插帧中自动隐藏。", "Hover pill: move mouse in the front window to reveal it at top-right; click to interpolate. Hidden while running.")),
+             separatorLine(),
+             label(wiText("视频与权限", "Video and permissions"), 14, .semibold),
+@@ -1113,6 +1115,11 @@ extension AppDelegate {
+         case 101: preferences.set(on, forKey: "startHidden")
+         case 102: preferences.set(on, forKey: "hideAfterStarting")
+         case 103: preferences.set(on, forKey: "menuFPS"); updateStatusIcon()
++        case 204:
++            hideControlBar = on
++            preferences.set(on, forKey: "hideControlBar")
++            (hub.settings?.contentView?.viewWithTag(201) as? NSButton)?.isEnabled = !on
++            sendLiveSettings()
+         case 201: hudStatsChanged(sender)
+         case 202: comparisonHUDChanged(sender)
+         case 203:
+diff --git a/dev/WorkspaceChecks.swift b/dev/WorkspaceChecks.swift
+index bb575b2..7883ae1 100644
+--- a/dev/WorkspaceChecks.swift
++++ b/dev/WorkspaceChecks.swift
+@@ -177,6 +177,18 @@ extension AppDelegate {
+             openSettings()
+             precondition(hub.settings?.isVisible==true && hub.keyPickers.count==6)
+             precondition(hub.keyNotes.count==6)
++            let settingsRoot = hub.settings!.contentView!
++            settingsRoot.subviews.compactMap { $0 as? NSTabView }.first?.selectTabViewItem(at: 0)
++            let hideBar = settingsRoot.viewWithTag(204) as! NSButton
++            let details = settingsRoot.viewWithTag(201) as! NSButton
++            let savedStats = (hudStats, comparisonHUD)
++            precondition(!hideControlBar && details.isEnabled)
++            hideBar.performClick(nil)
++            precondition(hideControlBar && preferences.bool(forKey: "hideControlBar") && !details.isEnabled)
++            precondition((hudStats, comparisonHUD) == savedStats)
++            hideBar.performClick(nil)
++            precondition(!hideControlBar && !preferences.bool(forKey: "hideControlBar") && details.isEnabled)
++            print("PASS bottom controls preference, independent stats and details availability")
+             resetShortcuts()
+             precondition(SystemHotkeys.binding(.pause)==QuickAction.pause.standard)
+             hub.settings?.orderOut(nil)
+@@ -198,6 +210,21 @@ extension AppDelegate {
+             refreshWorkspace()
+             precondition(hub.pause.isHidden)
+             print("PASS settings, statistics, native menu shortcuts and run/pause UI states")
++            // Exercise the actual status menu actions with the floating panel disabled.
++            hideControlBar = true
++            running = true
++            rebuildStatusMenu()
++            let status = statusItem!.menu!
++            func actionIndex(_ action: Selector) -> Int {
++                status.items.firstIndex { $0.target === self && $0.action == action }!
++            }
++            status.performActionForItem(at: actionIndex(#selector(pauseClicked)))
++            precondition(paused && running && hideControlBar)
++            status.performActionForItem(at: actionIndex(#selector(pauseClicked)))
++            precondition(!paused && running && hideControlBar)
++            status.performActionForItem(at: actionIndex(#selector(startStopClicked)))
++            precondition(!running && hideControlBar)
++            print("PASS status menu pause, resume and stop with bottom controls hidden")
+             showGuide()
+             precondition(hub.guide?.isVisible == true)
+             print("PASS welcome guide window and permission status view")
+diff --git a/main.swift b/main.swift
+index a0d452f..db4f209 100644
+--- a/main.swift
++++ b/main.swift
+@@ -1940,6 +1940,17 @@ enum QuickInterpPolicy {
+     var mouseActivityTimer: Timer?
+     var lastMousePosition = NSEvent.mouseLocation
+     var floatingControlsVisible = true
++    // The clickable panel is independent of the corner badge and Metal HUD.
++    var hideControlBar = isEngineWorker ? hasFlag("--hide-control-bar") : preferences.bool(forKey: "hideControlBar") {
++        didSet {
++            guard hideControlBar != oldValue else { return }
++            if hideControlBar {
++                gameHUD?.orderOut(nil)
++            } else if overlayActive, !isEngineWorker || workerActivated, let window = interpWindow {
++                showGameHUD(overlayFrame: window.frame)
++            }
++        }
++    }
+     var metalHUDEnabled = simpleMode ? false : preferences.bool(forKey: "metalHUDEnabled")
+     var metalHUDCheck = NSButton(checkboxWithTitle: "Metal HUD（帧率 / GPU 性能）", target: nil, action: nil)
+     var pauseButton: FirstMouseButton!
+@@ -2883,7 +2894,7 @@ enum QuickInterpPolicy {
+                 self.startButton.title = wiText("停止插帧", "Stop")
+                 let modeText = offMode ? "原帧模式" : (appleBackend ? "苹果原生 \(multiplier)×" : "FXFG \(multiplier)×")
+                 self.statusLabel.stringValue = "插帧中 · 采集 \(captureWidth)×\(captureHeight) @\(Int(fps))fps · \(modeText)"
+-                self.hintLabel.stringValue = "正在插帧 · 鼠标静止 3 秒后隐藏悬浮控件"
++                self.hintLabel.stringValue = self.hideControlBar ? wiText("正在插帧", "Interpolating") : "正在插帧 · 鼠标静止 3 秒后隐藏悬浮控件"
+                 logLine("start: ok target=\(target.windowID) \(target.appName) capture=\(captureWidth)x\(captureHeight) fps=\(Int(fps)) mode=\(self.mode) off=\(offMode)")
+                 // 自检用：`--test-pause <秒>` 在 N 秒时暂停、N+4 秒时继续。
+                 // 「暂停/继续」这条路径必须能自证 —— 否则用户报「暂停之后回不来」时无从判断。
+@@ -3403,7 +3414,7 @@ enum QuickInterpPolicy {
+         badge?.isHidden = !visible || !showBadge
+         badge?.alphaValue = visible ? 1 : 0
+         // 隐藏面板同时撤掉命中区域，避免看不见的按钮挡住源窗口。
+-        if visible {
++        if visible && !hideControlBar {
+             if gameHUD?.isVisible == false { gameHUD?.orderFrontRegardless() }
+         }
+         else { gameHUD?.orderOut(nil) }
+@@ -3669,6 +3680,7 @@ enum QuickInterpPolicy {
+     /// 创建（一次性）并摆好游戏模式 HUD 小窗。位置优先在覆盖层**上方右侧**（完全
+     /// 不挡游戏画面）；源窗口顶到屏幕上沿时，退到覆盖层内右上角。
+     func showGameHUD(overlayFrame: NSRect) {
++        guard !hideControlBar else { return }
+         if gameHUD == nil {
+             let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 42),
+                                  styleMask: [.borderless, .nonactivatingPanel],
+@@ -4377,7 +4389,8 @@ extension AppDelegate {
+         guard usesEngineWorker else { return }
+         let command: [String: Any] = ["command": "quality", "mode": reconstruct.rawValue,
+             "sharpness": sharpenAmount, "badge": showBadge, "metalHUD": metalHUDEnabled,
+-            "hudStats": hudStats, "comparisonHUD": comparisonHUD, "shortcutHint": shortcutHint,
++            "hideControlBar": hideControlBar, "hudStats": hudStats,
++            "comparisonHUD": comparisonHUD, "shortcutHint": shortcutHint,
+             "smooth": smoothModePreference.rawValue]
+         engineSession?.send(command)
+         pendingSession?.send(command)
+@@ -4585,6 +4598,7 @@ extension AppDelegate {
+                     "--reconstruct", reconstruct.rawValue, "--reconstruct-sharp", String(sharpenAmount),
+                     "--smooth", smoothModePreference.rawValue,
+                     "--target-fps", String(requestedTargetFPS), "--capture-fps", String(captureFPSLimit), "--video-fps", String(videoFrameRate)]
++        if hideControlBar { args.append("--hide-control-bar") }
+         if requestedBackend == "frayxel" {
+             args += ["--backend", "frayxel"]
+             if requestedFXFGMode == 0 { args.append("--fxfg-video") }
+@@ -4923,6 +4937,7 @@ extension AppDelegate {
+         case "quality":
+             if let value = command["mode"] as? String, let mode = ReconstructMode(rawValue: value) { reconstruct = mode }
+             if let value = command["sharpness"] as? Double { sharpenAmount = Float(min(max(value, 0), 1)) }
++            if let value = command["hideControlBar"] as? Bool { hideControlBar = value }
+             if let value = command["badge"] as? Bool { showBadge = value }
+             if let value = command["metalHUD"] as? Bool { metalHUDEnabled = value }
+             if let value = command["smooth"] as? String, let mode = SmoothBudgetMode(rawValue: value) {
+diff --git a/refresh-worker/main.swift b/refresh-worker/main.swift
+index a1da451..4557210 100644
+--- a/refresh-worker/main.swift
++++ b/refresh-worker/main.swift
+@@ -2176,6 +2176,17 @@ final class FirstMouseButton: NSButton {
+     var mouseActivityTimer: Timer?
+     var lastMousePosition = NSEvent.mouseLocation
+     var floatingControlsVisible = true
++    // The clickable panel is independent of the corner badge and Metal HUD.
++    var hideControlBar = hasFlag("--hide-control-bar") {
++        didSet {
++            guard hideControlBar != oldValue else { return }
++            if hideControlBar {
++                gameHUD?.orderOut(nil)
++            } else if overlayActive, !isEngineWorker || workerActivated, let window = interpWindow {
++                showGameHUD(overlayFrame: window.frame)
++            }
++        }
++    }
+     private let hideOverlayHUD = hasFlag("--hide-overlay-hud")
+     var metalHUDEnabled = !hasFlag("--hide-overlay-hud") && preferences.bool(forKey: "metalHUDEnabled")
+     var metalHUDCheck = NSButton(checkboxWithTitle: "Metal HUD（帧率 / GPU 性能）", target: nil, action: nil)
+@@ -3275,7 +3286,7 @@ final class FirstMouseButton: NSButton {
+                 self.startButton.title = wiText("停止插帧", "Stop")
+                 let modeText = offMode ? "原帧模式" : (appleBackend ? "苹果原生 \(multiplier)×" : "FXFG \(multiplier)×")
+                 self.statusLabel.stringValue = "插帧中 · 采集 \(captureWidth)×\(captureHeight) @\(Int(fps))fps · \(modeText)"
+-                self.hintLabel.stringValue = "正在插帧 · 鼠标静止 3 秒后隐藏悬浮控件"
++                self.hintLabel.stringValue = self.hideControlBar ? wiText("正在插帧", "Interpolating") : "正在插帧 · 鼠标静止 3 秒后隐藏悬浮控件"
+                 logLine("start: ok target=\(target.windowID) \(target.appName) capture=\(captureWidth)x\(captureHeight) fps=\(Int(fps)) mode=\(self.mode) off=\(offMode)")
+                 // 自检用：`--test-pause <秒>` 在 N 秒时暂停、N+4 秒时继续。
+                 // 「暂停/继续」这条路径必须能自证 —— 否则用户报「暂停之后回不来」时无从判断。
+@@ -3873,7 +3884,7 @@ final class FirstMouseButton: NSButton {
+         badge?.alphaValue = comparisonHUD || visible ? 1 : 0
+         // 隐藏面板同时撤掉命中区域，避免看不见的按钮挡住源窗口。
+         let canResume = paused && !lowLatencyGame && !liveCovered && !draggingSource
+-        if visible && !sourceOffscreen && !overview.active && (!liveObscured || canResume) && !(lowLatencyGame && paused) {
++        if visible && !hideControlBar && !sourceOffscreen && !overview.active && (!liveObscured || canResume) && !(lowLatencyGame && paused) {
+             if gameHUD?.isVisible == false { gameHUD?.orderFrontRegardless() }
+         }
+         else { gameHUD?.orderOut(nil) }
+@@ -4049,6 +4060,7 @@ final class FirstMouseButton: NSButton {
+     /// 完全重合（用户反馈「HUD 重叠、暂停按钮看不清」）。底部那套 `hud` 因为
+     /// 覆盖层本身点击穿透，按钮点不了、只能隐藏，所以可点的控件只能是这个独立小窗。
+     func showGameHUD(overlayFrame: NSRect) {
++        guard !hideControlBar else { return }
+         if gameHUD == nil {
+             let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 40),
+                                  styleMask: [.borderless, .nonactivatingPanel],
+@@ -5159,6 +5171,7 @@ extension AppDelegate {
+         case "quality":
+             if let value = command["mode"] as? String, let mode = ReconstructMode(rawValue: value) { reconstruct = mode }
+             if let value = command["sharpness"] as? Double { sharpenAmount = Float(min(max(value, 0), 1)) }
++            if let value = command["hideControlBar"] as? Bool { hideControlBar = value }
+             if let value = command["badge"] as? Bool { showBadge = !hideOverlayHUD && value }
+             if let value = command["shortcutHint"] as? String { shortcutHint = value }
+             if let value = command["hudStats"] as? Bool { showHUDStats = value }
